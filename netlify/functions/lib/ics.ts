@@ -94,11 +94,55 @@ export interface ParsedEvent {
   isAppBooking: boolean;
 }
 
+function unescapeText(value: string): string {
+  return value.replace(/\\n/g, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+}
+
+export interface EventDetails {
+  title: string;
+  start: DateTime | null;
+  attendee: { name: string; email: string } | null;
+}
+
+/**
+ * Pulls the human-facing details out of the first VEVENT in an iCalendar payload (title, start,
+ * and the booker's ATTENDEE), used to describe a booking in the owner's cancellation email.
+ */
+export function parseFirstEventDetails(ics: string): EventDetails {
+  const lines = unfoldLines(ics);
+  const details: EventDetails = { title: "", start: null, attendee: null };
+  let inEvent = false;
+
+  for (const line of lines) {
+    if (line === "BEGIN:VEVENT") {
+      inEvent = true;
+      continue;
+    }
+    if (line === "END:VEVENT") break;
+    if (!inEvent) continue;
+
+    const prop = parsePropertyLine(line);
+    if (!prop) continue;
+
+    if (prop.name === "SUMMARY") {
+      details.title = unescapeText(prop.value);
+    } else if (prop.name === "DTSTART") {
+      details.start = parseIcsDate(prop.value, prop.params).dt.toUTC();
+    } else if (prop.name === "ATTENDEE" && !details.attendee) {
+      const email = prop.value.replace(/^mailto:/i, "").trim();
+      details.attendee = { name: prop.params.CN ?? email, email };
+    }
+  }
+
+  return details;
+}
+
 /**
  * Parses one or more VEVENTs out of raw iCalendar text (as returned by a CalDAV
- * calendar-data REPORT) into UTC busy intervals. Does not expand RRULEs — a
- * recurring event is only treated as busy on the occurrence encoded in its own
- * DTSTART/DTEND, not across all its recurrences. Good enough for v1; see README.
+ * calendar-data REPORT) into UTC busy intervals. Recurring events are expanded server-side
+ * (the REPORT uses `<expand>`), so each occurrence arrives as its own VEVENT with concrete
+ * DTSTART/DTEND — this parser handles multiple VEVENTs per payload but does not itself apply
+ * RRULEs.
  */
 export function parseIcsBusyIntervals(ics: string): ParsedEvent[] {
   const lines = unfoldLines(ics);

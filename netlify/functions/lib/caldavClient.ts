@@ -93,13 +93,19 @@ export class CalDavClient {
     const url = new URL(calendarHref, CALDAV_BASE).toString();
     const fmt = (d: DateTime) => d.toUTC().toFormat("yyyyLLdd'T'HHmmss'Z'");
 
+    // `<expand>` asks the server (RFC 4791 §9.6.5) to return each occurrence of a recurring
+    // event as its own VEVENT with concrete UTC times and no RRULE, honoring EXDATE and
+    // overridden instances. Without it, a recurring event would only report its first
+    // occurrence and the owner could be double-booked on later ones.
     const res = await this.request("REPORT", url, {
       headers: { Depth: "1", "Content-Type": "application/xml; charset=utf-8" },
       body: `<?xml version="1.0" encoding="utf-8"?>
 <calendar-query xmlns="urn:ietf:params:xml:ns:caldav" xmlns:d="DAV:">
   <d:prop>
     <d:getetag/>
-    <calendar-data/>
+    <calendar-data>
+      <expand start="${fmt(start)}" end="${fmt(end)}"/>
+    </calendar-data>
   </d:prop>
   <filter>
     <comp-filter name="VCALENDAR">
@@ -126,13 +132,35 @@ export class CalDavClient {
     return intervals;
   }
 
+  private eventUrl(calendarHref: string, uid: string): string {
+    const url = new URL(calendarHref, CALDAV_BASE).toString();
+    return `${url}${url.endsWith("/") ? "" : "/"}${uid}.ics`;
+  }
+
   /** Creates a new calendar object (event) via PUT. `ics` should not set METHOD. */
   async createEvent(calendarHref: string, uid: string, ics: string): Promise<void> {
-    const url = new URL(calendarHref, CALDAV_BASE).toString();
-    const eventUrl = `${url}${url.endsWith("/") ? "" : "/"}${uid}.ics`;
-    await this.request("PUT", eventUrl, {
+    await this.request("PUT", this.eventUrl(calendarHref, uid), {
       headers: { "Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*" },
       body: ics,
     });
+  }
+
+  /** Fetches an event's raw iCalendar text, or null if it no longer exists. */
+  async fetchEventIcs(calendarHref: string, uid: string): Promise<string | null> {
+    const res = await fetch(this.eventUrl(calendarHref, uid), { headers: { Authorization: this.authHeader() } });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`CalDAV GET event failed: ${res.status} ${await res.text()}`);
+    return res.text();
+  }
+
+  /** Deletes an event. Returns whether it existed (404 is treated as already-deleted). */
+  async deleteEvent(calendarHref: string, uid: string): Promise<{ existed: boolean }> {
+    const res = await fetch(this.eventUrl(calendarHref, uid), {
+      method: "DELETE",
+      headers: { Authorization: this.authHeader() },
+    });
+    if (res.status === 404) return { existed: false };
+    if (!res.ok) throw new Error(`CalDAV DELETE failed: ${res.status} ${await res.text()}`);
+    return { existed: true };
   }
 }

@@ -15,6 +15,8 @@ export function computeAvailableSlots(params: {
   busyIntervals: BusyInterval[];
   /** Minutes of buffer kept free on either side of each busy interval. Defaults to 0. */
   bufferMinutes?: number;
+  /** Minimum lead time (minutes from `now`) a slot must be to be offered. Defaults to 0. */
+  minNoticeMinutes?: number;
   /** First day to generate slots for. Defaults to `now`'s day — pass explicitly when checking
    * availability for a specific future day (e.g. re-validating one slot in book.ts), since it
    * may not be the same day as `now`. */
@@ -26,6 +28,8 @@ export function computeAvailableSlots(params: {
   const now = params.now ?? DateTime.now().setZone(timezone);
   const rangeStart = params.rangeStart ?? now.startOf("day");
   const bufferMinutes = params.bufferMinutes ?? 0;
+  // A slot must start after this instant: excludes the past and enforces the minimum notice.
+  const earliestBookable = now.plus({ minutes: params.minNoticeMinutes ?? 0 });
 
   const busyIntervals = params.busyIntervals.map((b) =>
     Interval.fromDateTimes(b.start.minus({ minutes: bufferMinutes }), b.end.plus({ minutes: bufferMinutes })),
@@ -48,7 +52,7 @@ export function computeAvailableSlots(params: {
 
       while (slotStart.plus(meetingLength) <= windowEnd) {
         const slotEnd = slotStart.plus(meetingLength);
-        if (slotStart > now) {
+        if (slotStart > earliestBookable) {
           const slotInterval = Interval.fromDateTimes(slotStart, slotEnd);
           const overlapsBusy = busyIntervals.some((busy) => busy.overlaps(slotInterval));
           if (!overlapsBusy) {

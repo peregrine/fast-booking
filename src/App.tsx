@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchAvailability, submitBooking, type Slot } from "./api";
+import { fetchAvailability, submitBooking, submitCancellation, type Slot } from "./api";
 
 type ViewState =
   | { kind: "loading" }
@@ -47,6 +47,13 @@ function GlobeIcon() {
 }
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, "") === "/cancel") {
+    return <CancelView />;
+  }
+  return <BookingView />;
+}
+
+function BookingView() {
   const [state, setState] = useState<ViewState>({ kind: "loading" });
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -239,5 +246,69 @@ function Card({ children, narrow }: { children: React.ReactNode; narrow?: boolea
     <div className="shell">
       <div className={narrow ? "card narrow" : "card"}>{children}</div>
     </div>
+  );
+}
+
+type CancelState =
+  | { kind: "confirm" }
+  | { kind: "invalid" }
+  | { kind: "submitting" }
+  | { kind: "done"; already: boolean }
+  | { kind: "error"; message: string };
+
+function CancelView() {
+  const params = new URLSearchParams(window.location.search);
+  const uid = params.get("uid") ?? "";
+  const token = params.get("token") ?? "";
+  const [state, setState] = useState<CancelState>(uid && token ? { kind: "confirm" } : { kind: "invalid" });
+
+  async function cancel() {
+    setState({ kind: "submitting" });
+    try {
+      const { status } = await submitCancellation(uid, token);
+      setState({ kind: "done", already: status === "already_cancelled" });
+    } catch (err) {
+      setState({ kind: "error", message: err instanceof Error ? err.message : "Cancellation failed" });
+    }
+  }
+
+  if (state.kind === "invalid") {
+    return (
+      <Card narrow>
+        <div className="status">
+          <h1>Invalid link</h1>
+          <p>This cancellation link is missing information. Please use the link from your invite.</p>
+        </div>
+      </Card>
+    );
+  }
+
+  if (state.kind === "done") {
+    return (
+      <Card narrow>
+        <div className="status">
+          <div className="success-badge" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12.5 9.5 18 20 6.5" />
+            </svg>
+          </div>
+          <h1>{state.already ? "Already cancelled" : "Booking cancelled"}</h1>
+          <p>{state.already ? "This booking was already cancelled." : "Your booking has been cancelled."}</p>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card narrow>
+      <div className="status">
+        <h1>Cancel this booking?</h1>
+        <p>This will remove the meeting from the calendar and can't be undone.</p>
+        {state.kind === "error" && <p className="error">{state.message}</p>}
+        <button className="primary" onClick={cancel} disabled={state.kind === "submitting"}>
+          {state.kind === "submitting" ? "Cancelling…" : "Yes, cancel my booking"}
+        </button>
+      </div>
+    </Card>
   );
 }

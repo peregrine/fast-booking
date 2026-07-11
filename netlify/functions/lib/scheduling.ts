@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { DateTime } from "luxon";
 import { CalDavClient } from "./caldavClient";
 import { buildIcs } from "./ics";
@@ -11,6 +10,8 @@ export interface Person {
 }
 
 export interface BookingRequest {
+  /** Event UID; supplied by the caller so it can build the cancellation link beforehand. */
+  uid: string;
   calendarId: string;
   title: string;
   description: string;
@@ -37,9 +38,9 @@ export function createSchedulingStrategy(config: Config, caldav: CalDavClient): 
     : new NativeCalDavScheduling(caldav);
 }
 
-async function createCalendarEvent(caldav: CalDavClient, req: BookingRequest, uid: string): Promise<void> {
+async function createCalendarEvent(caldav: CalDavClient, req: BookingRequest): Promise<void> {
   const ics = buildIcs({
-    uid,
+    uid: req.uid,
     organizer: req.organizer,
     attendee: req.booker,
     startUtc: req.startUtc,
@@ -47,7 +48,7 @@ async function createCalendarEvent(caldav: CalDavClient, req: BookingRequest, ui
     title: req.title,
     description: req.description,
   });
-  await caldav.createEvent(req.calendarId, uid, ics);
+  await caldav.createEvent(req.calendarId, req.uid, ics);
 }
 
 /** Relies on Fastmail's CalDAV server to auto-send iTIP invites per RFC 6638. */
@@ -55,9 +56,8 @@ class NativeCalDavScheduling implements SchedulingStrategy {
   constructor(private readonly caldav: CalDavClient) {}
 
   async createBooking(req: BookingRequest): Promise<{ eventId: string }> {
-    const uid = randomUUID();
-    await createCalendarEvent(this.caldav, req, uid);
-    return { eventId: uid };
+    await createCalendarEvent(this.caldav, req);
+    return { eventId: req.uid };
   }
 }
 
@@ -69,11 +69,10 @@ class ManualIcsScheduling implements SchedulingStrategy {
   ) {}
 
   async createBooking(req: BookingRequest): Promise<{ eventId: string }> {
-    const uid = randomUUID();
-    await createCalendarEvent(this.caldav, req, uid);
+    await createCalendarEvent(this.caldav, req);
 
     const ics = buildIcs({
-      uid,
+      uid: req.uid,
       organizer: req.organizer,
       attendee: req.booker,
       startUtc: req.startUtc,
@@ -96,6 +95,6 @@ class ManualIcsScheduling implements SchedulingStrategy {
       },
     });
 
-    return { eventId: uid };
+    return { eventId: req.uid };
   }
 }

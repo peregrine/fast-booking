@@ -35,3 +35,16 @@ export async function submitBooking(input: BookingInput): Promise<{ eventId: str
   if (!res.ok) throw new Error(data.error ?? "Booking failed");
   return data;
 }
+
+export type CancelStatus = "cancelled" | "already_cancelled";
+
+export async function submitCancellation(uid: string, token: string): Promise<{ status: CancelStatus }> {
+  const res = await fetch("/api/cancel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uid, token }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Cancellation failed");
+  return data;
+}

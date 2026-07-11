@@ -11,6 +11,12 @@
   to = "/.netlify/functions/:splat"
   status = 200
 
+# SPA fallback: client-side routes like /cancel serve the app shell.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
 [dev]
   command = "vite"
   targetPort = 5173

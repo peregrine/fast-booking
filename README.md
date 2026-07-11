@@ -70,6 +70,23 @@ attendees, not the organizer who created the event.
 event before offering a slot — e.g. a 2:00–3:00pm meeting with a 15-minute buffer blocks
 1:45–3:15pm from being booked. Set it to `0` to disable.
 
+## Minimum notice
+
+`MIN_NOTICE_HOURS` (default 4) hides — and rejects — any slot starting sooner than that many
+hours from now, so nobody books you with no lead time. Fractional values are allowed; set to `0`
+to permit last-minute bookings. Enforced both when listing slots and when booking one.
+
+## Cancellation links
+
+Set `CANCEL_SECRET` (any long random string, e.g. `openssl rand -hex 32`) to let bookers cancel
+themselves. When enabled, every booking includes a signed cancellation link in the calendar
+invite and in the owner notification email. Clicking it opens a confirmation page (`/cancel`)
+that, on confirm, deletes the event — Fastmail then emails the cancellation to the attendee via
+CalDAV scheduling — and emails the owner a heads-up. The link is an HMAC over the event id, so it
+can't be forged or guessed, and nothing extra is stored server-side. Leave `CANCEL_SECRET` unset
+to disable the feature. `PUBLIC_URL` can pin the link's base URL; by default it uses the request's
+own host.
+
 ## Abuse protection
 
 The booking and availability endpoints are public and unauthenticated, so a few guards limit how
@@ -89,12 +106,16 @@ by setting the value to `0`.
 - **Honeypot** — a hidden `company` form field. Real users never see it; a bot that fills it gets
   a fake success response and no event is created or email sent.
 
-## Known limitation: recurring events
+## Recurring events
 
-The CalDAV busy-time query does not expand recurring events (`RRULE`) — a recurring event is
-only treated as busy on the single occurrence encoded in its own `DTSTART`/`DTEND`, not across
-all its recurrences. Fine for one-off busy time; if you rely heavily on recurring events to block
-your calendar, double-check availability looks right before trusting it.
+The CalDAV busy-time query uses `<expand>` (RFC 4791), so the server returns each occurrence of a
+recurring event as its own concrete instance — recurring meetings block every occurrence in the
+window, honoring cancelled/moved instances. No client-side RRULE handling needed.
+
+## Tests
+
+`npm test` runs the vitest suite (slot math and iCalendar parsing) — pure functions, no network.
+`npm run test:watch` for watch mode.
 
 ## Deploying to Netlify
 
@@ -102,9 +123,9 @@ your calendar, double-check availability looks right before trusting it.
    `netlify deploy` from the CLI).
 2. In the Netlify site's environment variables, set the same variables from `.env.example`
    (`FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
-   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `MAX_BOOKINGS_PER_DAY`,
-   `RATE_LIMIT_BOOK_PER_HOUR`, `RATE_LIMIT_AVAILABILITY_PER_HOUR`, `WEEKLY_HOURS`,
-   `SCHEDULING_STRATEGY`).
+   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `MIN_NOTICE_HOURS`,
+   `MAX_BOOKINGS_PER_DAY`, `RATE_LIMIT_BOOK_PER_HOUR`, `RATE_LIMIT_AVAILABILITY_PER_HOUR`,
+   `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`, and optionally `CANCEL_SECRET` / `PUBLIC_URL`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.
 

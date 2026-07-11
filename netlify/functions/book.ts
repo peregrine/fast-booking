@@ -7,6 +7,7 @@ import { computeAvailableSlots } from "./lib/availability";
 import { createSchedulingStrategy } from "./lib/scheduling";
 import { notifyOwnerOfBooking } from "./lib/notify";
 import { checkRateLimit, clientIp } from "./lib/rateLimit";
+import { signCancelToken } from "./lib/token";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_COMMENT_LENGTH = 1000;
@@ -52,6 +53,14 @@ function parseBody(raw: string | null): BookingBody {
 }
 
 class BadRequest extends Error {}
+
+/** Public base URL for building links, from PUBLIC_URL or the request's own host/proto. */
+function baseUrl(config: { publicUrl?: string }, headers: Record<string, string | undefined>): string {
+  if (config.publicUrl) return config.publicUrl.replace(/\/$/, "");
+  const proto = headers["x-forwarded-proto"] ?? "https";
+  const host = headers["host"] ?? "localhost";
+  return `${proto}://${host}`;
+}
 
 export const handler: Handler = async (event) => {
   try {
@@ -137,6 +146,7 @@ export const handler: Handler = async (event) => {
       daysAhead: 1,
       busyIntervals,
       bufferMinutes: config.bufferMinutes,
+      minNoticeMinutes: config.minNoticeMinutes,
       rangeStart: dayStart,
       now,
     });
@@ -151,10 +161,22 @@ export const handler: Handler = async (event) => {
     }
 
     const scheduling = createSchedulingStrategy(config, caldav);
+    const uid = randomUUID();
+
+    // When cancellation is enabled, embed a signed self-service link in the event description
+    // (so it reaches the booker via the invite) and in the owner notification below.
+    const cancelUrl = config.cancelSecret
+      ? `${baseUrl(config, event.headers)}/cancel?uid=${uid}&token=${signCancelToken(config.cancelSecret, uid)}`
+      : null;
+
     const title = `${config.ownerName} <> ${body.name}`;
-    const description = body.comment ? `Booked via fast-booking.\n\nComment: ${body.comment}` : "Booked via fast-booking.";
+    const description = [
+      body.comment ? `Booked via fast-booking.\n\nComment: ${body.comment}` : "Booked via fast-booking.",
+      cancelUrl ? `\n\nNeed to cancel? ${cancelUrl}` : "",
+    ].join("");
 
     const { eventId } = await scheduling.createBooking({
+      uid,
       calendarId: config.calendarId,
       title,
       description,
@@ -173,6 +195,7 @@ export const handler: Handler = async (event) => {
         bookerEmail: body.email,
         comment: body.comment,
         startLocal: requestedStart.setZone(config.timezone),
+        cancelUrl,
       });
     } catch (err) {
       console.error("Failed to send owner notification email", err);

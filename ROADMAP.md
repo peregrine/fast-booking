@@ -10,7 +10,7 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done
 
 ## Correctness
 
-### 1. [ ] Expand recurring events (RRULE) in busy-time queries
+### 1. [x] Expand recurring events (RRULE) in busy-time queries
 
 **Problem.** `parseIcsBusyIntervals` (`netlify/functions/lib/ics.ts`) only reads each VEVENT's
 own `DTSTART`/`DTEND`. A weekly standing meeting blocks only its original occurrence, so later
@@ -35,7 +35,7 @@ weeks show as bookable over it — the app can silently double-book the owner.
 - A cancelled single occurrence of that series (EXDATE) is bookable again.
 - Covered by unit tests against recorded/synthetic REPORT responses (see item 2).
 
-### 2. [ ] Unit tests for slot math and ICS parsing
+### 2. [x] Unit tests for slot math and ICS parsing
 
 **Problem.** `computeAvailableSlots` (`netlify/functions/lib/availability.ts`) and
 `parseIcsBusyIntervals` (`netlify/functions/lib/ics.ts`) carry all the tricky logic — buffers,
@@ -63,7 +63,7 @@ anchor in `book.ts`) lived exactly here and a test would have caught it.
 **Acceptance**
 - `npm test` passes locally; suite runs in under a few seconds; no network access needed.
 
-### 3. [ ] Minimum notice period
+### 3. [x] Minimum notice period
 
 **Problem.** A visitor can book a slot starting minutes from now; the only cutoff is "slot is
 in the past".
@@ -112,7 +112,7 @@ calendar — each booking creates a real event and sends the owner email.
 
 ## Booker experience
 
-### 5. [ ] Cancellation (and optionally rescheduling) links
+### 5. [x] Cancellation (and optionally rescheduling) links
 
 **Problem.** Once booked, the only way out is emailing the owner.
 

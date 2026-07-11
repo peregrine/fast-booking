@@ -50,6 +50,7 @@ export const handler: Handler = async (event) => {
       daysAhead: config.daysAhead,
       busyIntervals,
       bufferMinutes: config.bufferMinutes,
+      minNoticeMinutes: config.minNoticeMinutes,
       now,
     });
 
