@@ -28,6 +28,24 @@ function groupByLocalDate(slots: Slot[]): Array<[string, Slot[]]> {
   return Array.from(groups.entries());
 }
 
+function ClockIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+function GlobeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [state, setState] = useState<ViewState>({ kind: "loading" });
   const [formError, setFormError] = useState<string | null>(null);
@@ -52,24 +70,43 @@ export default function App() {
   }, [state]);
 
   if (state.kind === "loading") {
-    return <Centered>Loading available times…</Centered>;
+    return (
+      <Card narrow>
+        <div className="status">
+          <div className="spinner" aria-hidden="true" />
+          <p>Loading available times…</p>
+        </div>
+      </Card>
+    );
   }
 
   if (state.kind === "error") {
     return (
-      <Centered>
-        <p>{state.message}</p>
-        <button onClick={loadAvailability}>Try again</button>
-      </Centered>
+      <Card narrow>
+        <div className="status">
+          <h1>Something went wrong</h1>
+          <p>{state.message}</p>
+          <button className="primary" onClick={loadAvailability}>
+            Try again
+          </button>
+        </div>
+      </Card>
     );
   }
 
   if (state.kind === "done") {
     return (
-      <Centered>
-        <h1>You're booked!</h1>
-        <p>A calendar invite is on its way to your email.</p>
-      </Centered>
+      <Card narrow>
+        <div className="status">
+          <div className="success-badge" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 12.5 9.5 18 20 6.5" />
+            </svg>
+          </div>
+          <h1>You're booked!</h1>
+          <p>A calendar invite is on its way to your email.</p>
+        </div>
+      </Card>
     );
   }
 
@@ -103,11 +140,19 @@ export default function App() {
     }
 
     return (
-      <Centered>
-        <h1>
-          {dateHeaderFormat.format(start)} at {timeFormat.format(start)}
-        </h1>
-        <p>{meetingLengthMinutes} minutes</p>
+      <Card narrow>
+        <button type="button" className="back-link" onClick={loadAvailability}>
+          ← All times
+        </button>
+        <h1>Confirm your booking</h1>
+        <div className="booking-summary">
+          <strong>
+            {dateHeaderFormat.format(start)} at {timeFormat.format(start)}
+          </strong>
+          <span>
+            {meetingLengthMinutes} minutes · {localTimeZone}
+          </span>
+        </div>
         <form onSubmit={handleSubmit}>
           <label>
             Name
@@ -123,28 +168,41 @@ export default function App() {
           </label>
           {formError && <p className="error">{formError}</p>}
           <div className="button-row">
-            <button type="button" onClick={loadAvailability}>
-              Back
-            </button>
             <button type="submit" disabled={state.kind === "submitting"}>
               {state.kind === "submitting" ? "Booking…" : "Confirm booking"}
             </button>
           </div>
         </form>
-      </Centered>
+      </Card>
     );
   }
 
   // state.kind === "picking"
   if (grouped.length === 0) {
-    return <Centered>No available times in the next couple weeks. Please check back later.</Centered>;
+    return (
+      <Card narrow>
+        <div className="status">
+          <h1>No times available</h1>
+          <p>Nothing open in the next couple weeks. Please check back later.</p>
+        </div>
+      </Card>
+    );
   }
 
   return (
-    <div className="page">
+    <Card>
       <h1>Book a time with Seth</h1>
-      <p className="subtitle">{state.meetingLengthMinutes}-minute meeting</p>
-      <p className="timezone-note">Times shown in your local timezone ({localTimeZone})</p>
+      <p className="meta-row">
+        <span>
+          <ClockIcon />
+          {state.meetingLengthMinutes}-minute meeting
+        </span>
+        <span>
+          <GlobeIcon />
+          Times shown in {localTimeZone}
+        </span>
+      </p>
+      <hr className="header-divider" />
       {grouped.map(([dateKey, slots]) => (
         <section key={dateKey} className="day-group">
           <h2>{dateHeaderFormat.format(new Date(slots[0].startUtc))}</h2>
@@ -164,10 +222,14 @@ export default function App() {
           </div>
         </section>
       ))}
-    </div>
+    </Card>
   );
 }
 
-function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="centered">{children}</div>;
+function Card({ children, narrow }: { children: React.ReactNode; narrow?: boolean }) {
+  return (
+    <div className="shell">
+      <div className={narrow ? "card narrow" : "card"}>{children}</div>
+    </div>
+  );
 }
