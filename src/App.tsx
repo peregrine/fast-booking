@@ -15,6 +15,7 @@ const dateHeaderFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function groupByLocalDate(slots: Slot[]): Array<[string, Slot[]]> {
   const groups = new Map<string, Slot[]>();
@@ -143,6 +144,7 @@ export default function App() {
     <div className="page">
       <h1>Book a time with Seth</h1>
       <p className="subtitle">{state.meetingLengthMinutes}-minute meeting</p>
+      <p className="timezone-note">Times shown in your local timezone ({localTimeZone})</p>
       {grouped.map(([dateKey, slots]) => (
         <section key={dateKey} className="day-group">
           <h2>{dateHeaderFormat.format(new Date(slots[0].startUtc))}</h2>
