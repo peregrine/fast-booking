@@ -141,7 +141,7 @@ export default function App() {
 
   return (
     <div className="page">
-      <h1>Book a time</h1>
+      <h1>Book a time with Seth</h1>
       <p className="subtitle">{state.meetingLengthMinutes}-minute meeting</p>
       {grouped.map(([dateKey, slots]) => (
         <section key={dateKey} className="day-group">
