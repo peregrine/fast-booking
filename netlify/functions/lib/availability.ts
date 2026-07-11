@@ -13,6 +13,8 @@ export function computeAvailableSlots(params: {
   meetingLengthMinutes: number;
   daysAhead: number;
   busyIntervals: BusyInterval[];
+  /** Minutes of buffer kept free on either side of each busy interval. Defaults to 0. */
+  bufferMinutes?: number;
   /** First day to generate slots for. Defaults to `now`'s day — pass explicitly when checking
    * availability for a specific future day (e.g. re-validating one slot in book.ts), since it
    * may not be the same day as `now`. */
@@ -23,8 +25,11 @@ export function computeAvailableSlots(params: {
   const { weeklyHours, timezone, meetingLengthMinutes, daysAhead } = params;
   const now = params.now ?? DateTime.now().setZone(timezone);
   const rangeStart = params.rangeStart ?? now.startOf("day");
+  const bufferMinutes = params.bufferMinutes ?? 0;
 
-  const busyIntervals = params.busyIntervals.map((b) => Interval.fromDateTimes(b.start, b.end));
+  const busyIntervals = params.busyIntervals.map((b) =>
+    Interval.fromDateTimes(b.start.minus({ minutes: bufferMinutes }), b.end.plus({ minutes: bufferMinutes })),
+  );
 
   const meetingLength = Duration.fromObject({ minutes: meetingLengthMinutes });
   const slots: Slot[] = [];

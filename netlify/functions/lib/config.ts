@@ -17,6 +17,8 @@ export interface Config {
   timezone: string;
   meetingLengthMinutes: number;
   daysAhead: number;
+  /** Minutes of buffer kept free on either side of an existing busy event. */
+  bufferMinutes: number;
   weeklyHours: WeeklyWindow[];
   schedulingStrategy: "native" | "manual";
 }
@@ -52,6 +54,7 @@ export function loadConfig(): Config {
     timezone: process.env.TIMEZONE ?? "UTC",
     meetingLengthMinutes: Number(process.env.MEETING_LENGTH_MINUTES ?? "30"),
     daysAhead: Number(process.env.DAYS_AHEAD ?? "14"),
+    bufferMinutes: Number(process.env.BUFFER_MINUTES ?? "15"),
     weeklyHours,
     schedulingStrategy,
   };

@@ -22,9 +22,10 @@ Single-user tool: there's no login for the owner, and no multi-tenant support. C
 
 ## Setup
 
-1. **Create a Fastmail app-specific password** with Calendars access:
+1. **Create a Fastmail app-specific password** with Calendars and SMTP access:
    Fastmail Settings → Privacy & Security → Integrations → App passwords → New app password.
-   (If you plan to use `SCHEDULING_STRATEGY=manual`, also grant it SMTP access — see below.)
+   (SMTP is used to email you whenever someone books, and for the invite itself if you switch to
+   `SCHEDULING_STRATEGY=manual` — see below.)
 2. Copy `.env.example` to `.env` and fill in `FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`,
    `TIMEZONE`, and `WEEKLY_HOURS`.
 3. Find your calendar's CalDAV id:
@@ -58,6 +59,17 @@ against your actual Fastmail account before you rely on it:
 The two strategies are isolated in `netlify/functions/lib/scheduling.ts` behind one
 `SchedulingStrategy` interface, so switching is just the one env var — no code changes needed.
 
+Separately from the attendee invite, the owner always gets a plain notification email (not a
+calendar invite) whenever a booking is made — see `netlify/functions/lib/notify.ts`. This is
+sent over SMTP regardless of `SCHEDULING_STRATEGY`, since CalDAV's auto-scheduling only emails
+attendees, not the organizer who created the event.
+
+## Buffer around existing events
+
+`BUFFER_MINUTES` (default 15) keeps that many minutes free on either side of every existing busy
+event before offering a slot — e.g. a 2:00–3:00pm meeting with a 15-minute buffer blocks
+1:45–3:15pm from being booked. Set it to `0` to disable.
+
 ## Known limitation: recurring events
 
 The CalDAV busy-time query does not expand recurring events (`RRULE`) — a recurring event is
@@ -71,7 +83,8 @@ your calendar, double-check availability looks right before trusting it.
    `netlify deploy` from the CLI).
 2. In the Netlify site's environment variables, set the same variables from `.env.example`
    (`FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
-   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`).
+   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `WEEKLY_HOURS`,
+   `SCHEDULING_STRATEGY`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.
 

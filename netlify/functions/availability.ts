@@ -13,7 +13,13 @@ export const handler: Handler = async () => {
     const rangeStart = now.startOf("day");
     const rangeEnd = rangeStart.plus({ days: config.daysAhead });
 
-    const busyIntervals = await caldav.queryBusyEvents(config.calendarId, rangeStart, rangeEnd);
+    // Widen the query range so busy events just outside the day range, but within the buffer,
+    // still get factored in.
+    const busyIntervals = await caldav.queryBusyEvents(
+      config.calendarId,
+      rangeStart.minus({ minutes: config.bufferMinutes }),
+      rangeEnd.plus({ minutes: config.bufferMinutes }),
+    );
 
     const slots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
@@ -21,6 +27,7 @@ export const handler: Handler = async () => {
       meetingLengthMinutes: config.meetingLengthMinutes,
       daysAhead: config.daysAhead,
       busyIntervals,
+      bufferMinutes: config.bufferMinutes,
       now,
     });
 

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { DateTime } from "luxon";
-import nodemailer from "nodemailer";
 import { CalDavClient } from "./caldavClient";
 import { buildIcs } from "./ics";
+import { createSmtpTransport } from "./smtp";
 import type { Config } from "./config";
 
 export interface Person {
@@ -83,12 +83,7 @@ class ManualIcsScheduling implements SchedulingStrategy {
       method: "REQUEST",
     });
 
-    const transport = nodemailer.createTransport({
-      host: "smtp.fastmail.com",
-      port: 465,
-      secure: true,
-      auth: { user: req.organizer.email, pass: this.config.fastmailAppPassword },
-    });
+    const transport = createSmtpTransport(this.config);
 
     await transport.sendMail({
       from: `"${req.organizer.name}" <${req.organizer.email}>`,
