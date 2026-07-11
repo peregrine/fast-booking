@@ -19,6 +19,8 @@ export interface CalendarInfo {
 export interface BusyInterval {
   start: DateTime;
   end: DateTime;
+  /** True if this event was created by fast-booking (carries the app booking marker). */
+  isAppBooking: boolean;
 }
 
 /**

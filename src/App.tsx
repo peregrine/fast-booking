@@ -121,6 +121,7 @@ export default function App() {
       const name = String(form.get("name") ?? "").trim();
       const email = String(form.get("email") ?? "").trim();
       const comment = String(form.get("comment") ?? "").trim();
+      const company = String(form.get("company") ?? "");
 
       if (!name || !email) {
         setFormError("Name and email are required.");
@@ -129,7 +130,7 @@ export default function App() {
 
       setState({ kind: "submitting", slot, meetingLengthMinutes });
       try {
-        await submitBooking({ name, email, comment, startUtc: slot.startUtc });
+        await submitBooking({ name, email, comment, startUtc: slot.startUtc, company });
         setState({ kind: "done" });
       } catch (err) {
         setFormError(err instanceof Error ? err.message : "Booking failed");
@@ -154,6 +155,13 @@ export default function App() {
           </span>
         </div>
         <form onSubmit={handleSubmit}>
+          {/* Honeypot: hidden from humans; bots that autofill it get a fake success. */}
+          <div className="honeypot" aria-hidden="true">
+            <label>
+              Company
+              <input name="company" type="text" tabIndex={-1} autoComplete="off" />
+            </label>
+          </div>
           <label>
             Name
             <input name="name" type="text" required maxLength={200} autoFocus />

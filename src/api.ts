@@ -21,6 +21,8 @@ export interface BookingInput {
   email: string;
   comment: string;
   startUtc: string;
+  /** Honeypot; real users leave this empty. Sent so the server can spot bots that fill it. */
+  company: string;
 }
 
 export async function submitBooking(input: BookingInput): Promise<{ eventId: string }> {

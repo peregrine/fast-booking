@@ -3,10 +3,32 @@ import { DateTime } from "luxon";
 import { loadConfig } from "./lib/config";
 import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
+import { checkRateLimit, clientIp } from "./lib/rateLimit";
 
-export const handler: Handler = async () => {
+const HOUR_MS = 60 * 60 * 1000;
+
+export const handler: Handler = async (event) => {
   try {
     const config = loadConfig();
+
+    const rate = await checkRateLimit({
+      bucket: "availability",
+      key: clientIp(event.headers),
+      limit: config.rateLimitAvailabilityPerHour,
+      windowMs: HOUR_MS,
+    });
+    if (!rate.allowed) {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Retry-After": String(rate.retryAfterSeconds ?? 60),
+      };
+      return {
+        statusCode: 429,
+        headers,
+        body: JSON.stringify({ error: "Too many requests. Please slow down and try again shortly." }),
+      };
+    }
+
     const caldav = new CalDavClient(config.ownerEmail, config.fastmailAppPassword);
 
     const now = DateTime.now().setZone(config.timezone);

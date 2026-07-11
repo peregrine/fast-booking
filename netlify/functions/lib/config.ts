@@ -19,6 +19,12 @@ export interface Config {
   daysAhead: number;
   /** Minutes of buffer kept free on either side of an existing busy event. */
   bufferMinutes: number;
+  /** Max bookings this app may create per calendar day. 0 disables the cap. */
+  maxBookingsPerDay: number;
+  /** Max booking POSTs allowed per client IP per hour. 0 disables the limit. */
+  rateLimitBookPerHour: number;
+  /** Max availability GETs allowed per client IP per hour. 0 disables the limit. */
+  rateLimitAvailabilityPerHour: number;
   weeklyHours: WeeklyWindow[];
   schedulingStrategy: "native" | "manual";
 }
@@ -55,6 +61,9 @@ export function loadConfig(): Config {
     meetingLengthMinutes: Number(process.env.MEETING_LENGTH_MINUTES ?? "30"),
     daysAhead: Number(process.env.DAYS_AHEAD ?? "14"),
     bufferMinutes: Number(process.env.BUFFER_MINUTES ?? "15"),
+    maxBookingsPerDay: Number(process.env.MAX_BOOKINGS_PER_DAY ?? "3"),
+    rateLimitBookPerHour: Number(process.env.RATE_LIMIT_BOOK_PER_HOUR ?? "3"),
+    rateLimitAvailabilityPerHour: Number(process.env.RATE_LIMIT_AVAILABILITY_PER_HOUR ?? "60"),
     weeklyHours,
     schedulingStrategy,
   };

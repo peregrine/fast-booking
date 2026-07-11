@@ -276,6 +276,15 @@ button:focus-visible {
   margin: 0;
 }
 
+/* Honeypot: kept in the layout for bots to find, off-screen for humans and screen readers. */
+.honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 /* Centered status screens (loading / error / done / empty) */
 
 .status {

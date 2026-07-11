@@ -70,6 +70,25 @@ attendees, not the organizer who created the event.
 event before offering a slot — e.g. a 2:00–3:00pm meeting with a 15-minute buffer blocks
 1:45–3:15pm from being booked. Set it to `0` to disable.
 
+## Abuse protection
+
+The booking and availability endpoints are public and unauthenticated, so a few guards limit how
+much damage a script (or an overzealous human) can do. All are configurable and can be turned off
+by setting the value to `0`.
+
+- **Daily booking cap** (`MAX_BOOKINGS_PER_DAY`, default 3) — the most it can create on any single
+  day. It counts only events this app made (they carry an `X-FAST-BOOKING` marker), so your own
+  meetings never count against it, and it's enforced live against the calendar in `book.ts` —
+  the hard backstop even if the rate limiter below is bypassed.
+- **Per-IP rate limits** (`RATE_LIMIT_BOOK_PER_HOUR` default 3, `RATE_LIMIT_AVAILABILITY_PER_HOUR`
+  default 60) — sliding 1-hour windows per visitor IP, returning HTTP 429. These use
+  [Netlify Blobs](https://docs.netlify.com/blobs/overview/) for storage, which is available
+  automatically on deployed Netlify sites and under `netlify dev` (no setup). The limiter fails
+  **open** — if Blobs is unreachable, requests are allowed rather than blocking the page; the
+  daily cap is the durable backstop.
+- **Honeypot** — a hidden `company` form field. Real users never see it; a bot that fills it gets
+  a fake success response and no event is created or email sent.
+
 ## Known limitation: recurring events
 
 The CalDAV busy-time query does not expand recurring events (`RRULE`) — a recurring event is
@@ -83,7 +102,8 @@ your calendar, double-check availability looks right before trusting it.
    `netlify deploy` from the CLI).
 2. In the Netlify site's environment variables, set the same variables from `.env.example`
    (`FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
-   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `WEEKLY_HOURS`,
+   `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `MAX_BOOKINGS_PER_DAY`,
+   `RATE_LIMIT_BOOK_PER_HOUR`, `RATE_LIMIT_AVAILABILITY_PER_HOUR`, `WEEKLY_HOURS`,
    `SCHEDULING_STRATEGY`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.

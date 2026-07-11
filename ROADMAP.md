@@ -85,7 +85,7 @@ in the past".
 
 ## Abuse protection
 
-### 4. [ ] Rate limiting, booking caps, and bot resistance
+### 4. [x] Rate limiting, booking caps, and bot resistance
 
 **Problem.** Both endpoints are public and unauthenticated. A script can fill the entire
 calendar — each booking creates a real event and sends the owner email.

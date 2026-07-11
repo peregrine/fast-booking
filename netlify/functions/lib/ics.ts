@@ -1,5 +1,11 @@
 import { DateTime, Duration } from "luxon";
 
+/**
+ * Custom iCalendar property stamped on every event this app creates, so the daily-booking cap
+ * can count the app's own bookings on a day without miscounting the owner's other meetings.
+ */
+export const APP_BOOKING_PROPERTY = "X-FAST-BOOKING";
+
 function escapeText(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 }
@@ -35,6 +41,7 @@ export function buildIcs(params: {
     `ATTENDEE;CN=${escapeText(params.attendee.name)};RSVP=TRUE:mailto:${params.attendee.email}`,
     "STATUS:CONFIRMED",
     "SEQUENCE:0",
+    `${APP_BOOKING_PROPERTY}:1`,
     "END:VEVENT",
     "END:VCALENDAR",
   ];
@@ -80,20 +87,28 @@ function parsePropertyLine(line: string): { name: string; params: Record<string,
   return { name, params, value };
 }
 
+export interface ParsedEvent {
+  start: DateTime;
+  end: DateTime;
+  /** True if the event carries this app's booking marker (see APP_BOOKING_PROPERTY). */
+  isAppBooking: boolean;
+}
+
 /**
  * Parses one or more VEVENTs out of raw iCalendar text (as returned by a CalDAV
  * calendar-data REPORT) into UTC busy intervals. Does not expand RRULEs — a
  * recurring event is only treated as busy on the occurrence encoded in its own
  * DTSTART/DTEND, not across all its recurrences. Good enough for v1; see README.
  */
-export function parseIcsBusyIntervals(ics: string): Array<{ start: DateTime; end: DateTime }> {
+export function parseIcsBusyIntervals(ics: string): ParsedEvent[] {
   const lines = unfoldLines(ics);
-  const intervals: Array<{ start: DateTime; end: DateTime }> = [];
+  const intervals: ParsedEvent[] = [];
 
   let inEvent = false;
   let dtstart: { dt: DateTime; isAllDay: boolean } | null = null;
   let dtend: { dt: DateTime; isAllDay: boolean } | null = null;
   let duration: Duration | null = null;
+  let isAppBooking = false;
 
   for (const line of lines) {
     if (line === "BEGIN:VEVENT") {
@@ -101,6 +116,7 @@ export function parseIcsBusyIntervals(ics: string): Array<{ start: DateTime; end
       dtstart = null;
       dtend = null;
       duration = null;
+      isAppBooking = false;
       continue;
     }
     if (line === "END:VEVENT") {
@@ -115,7 +131,7 @@ export function parseIcsBusyIntervals(ics: string): Array<{ start: DateTime; end
         } else {
           end = dtstart.dt;
         }
-        intervals.push({ start: dtstart.dt.toUTC(), end: end.toUTC() });
+        intervals.push({ start: dtstart.dt.toUTC(), end: end.toUTC(), isAppBooking });
       }
       inEvent = false;
       continue;
@@ -131,6 +147,8 @@ export function parseIcsBusyIntervals(ics: string): Array<{ start: DateTime; end
       dtend = parseIcsDate(prop.value, prop.params);
     } else if (prop.name === "DURATION") {
       duration = Duration.fromISO(prop.value);
+    } else if (prop.name === APP_BOOKING_PROPERTY) {
+      isAppBooking = true;
     }
   }
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Handler } from "@netlify/functions";
 import { DateTime } from "luxon";
 import { loadConfig } from "./lib/config";
@@ -5,16 +6,20 @@ import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
 import { createSchedulingStrategy } from "./lib/scheduling";
 import { notifyOwnerOfBooking } from "./lib/notify";
+import { checkRateLimit, clientIp } from "./lib/rateLimit";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_COMMENT_LENGTH = 1000;
 const MAX_NAME_LENGTH = 200;
+const HOUR_MS = 60 * 60 * 1000;
 
 interface BookingBody {
   name: string;
   email: string;
   comment: string;
   startUtc: string;
+  /** Honeypot: any non-empty value means a bot filled the hidden form field. */
+  honeypot: string;
 }
 
 function parseBody(raw: string | null): BookingBody {
@@ -24,6 +29,13 @@ function parseBody(raw: string | null): BookingBody {
     parsed = JSON.parse(raw);
   } catch {
     throw new BadRequest("Body is not valid JSON");
+  }
+
+  // Read the honeypot before validating: a bot that trips it should get a fake success, never
+  // a 400 that would reveal the field is a trap. So skip validation when it's set.
+  const honeypot = typeof parsed.company === "string" ? parsed.company.trim() : "";
+  if (honeypot) {
+    return { name: "", email: "", comment: "", startUtc: "", honeypot };
   }
 
   const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
@@ -36,7 +48,7 @@ function parseBody(raw: string | null): BookingBody {
   if (comment.length > MAX_COMMENT_LENGTH) throw new BadRequest("Comment is too long");
   if (!startUtc || !DateTime.fromISO(startUtc).isValid) throw new BadRequest("Invalid slot");
 
-  return { name, email, comment, startUtc };
+  return { name, email, comment, startUtc, honeypot: "" };
 }
 
 class BadRequest extends Error {}
@@ -49,6 +61,33 @@ export const handler: Handler = async (event) => {
 
     const config = loadConfig();
     const body = parseBody(event.body);
+
+    // Bot tripped the honeypot: pretend it worked, create nothing, notify no one.
+    if (body.honeypot) {
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId: randomUUID() }),
+      };
+    }
+
+    const rate = await checkRateLimit({
+      bucket: "book",
+      key: clientIp(event.headers),
+      limit: config.rateLimitBookPerHour,
+      windowMs: HOUR_MS,
+    });
+    if (!rate.allowed) {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Retry-After": String(rate.retryAfterSeconds ?? 60),
+      };
+      return {
+        statusCode: 429,
+        headers,
+        body: JSON.stringify({ error: "Too many booking attempts. Please try again later." }),
+      };
+    }
 
     const requestedStart = DateTime.fromISO(body.startUtc, { zone: "utc" });
     if (requestedStart <= DateTime.utc()) {
@@ -65,11 +104,31 @@ export const handler: Handler = async (event) => {
     const dayStart = zonedStart.startOf("day");
     const now = DateTime.now().setZone(config.timezone);
 
+    const nextDay = dayStart.plus({ days: 1 });
     const busyIntervals = await caldav.queryBusyEvents(
       config.calendarId,
       dayStart.minus({ minutes: config.bufferMinutes }),
-      dayStart.plus({ days: 1 }).plus({ minutes: config.bufferMinutes }),
+      nextDay.plus({ minutes: config.bufferMinutes }),
     );
+
+    // Daily cap: count how many bookings this app has already made on the requested day, and
+    // reject once the cap is hit. Counts only events carrying the app marker, so the owner's
+    // own meetings never count against it. Enforced live against the calendar, so it stands
+    // even if the (fail-open) IP rate limiter is bypassed.
+    if (config.maxBookingsPerDay > 0) {
+      const appBookingsToday = busyIntervals.filter(
+        (b) => b.isAppBooking && b.start >= dayStart && b.start < nextDay,
+      ).length;
+      if (appBookingsToday >= config.maxBookingsPerDay) {
+        return {
+          statusCode: 409,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            error: "This day is fully booked. Please choose another day.",
+          }),
+        };
+      }
+    }
 
     const daySlots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
