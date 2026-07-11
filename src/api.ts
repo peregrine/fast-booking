@@ -1,0 +1,35 @@
+export interface Slot {
+  startUtc: string;
+  endUtc: string;
+}
+
+export interface AvailabilityResponse {
+  timezone: string;
+  meetingLengthMinutes: number;
+  slots: Slot[];
+}
+
+export async function fetchAvailability(): Promise<AvailabilityResponse> {
+  const res = await fetch("/api/availability");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to load availability");
+  return data;
+}
+
+export interface BookingInput {
+  name: string;
+  email: string;
+  comment: string;
+  startUtc: string;
+}
+
+export async function submitBooking(input: BookingInput): Promise<{ eventId: string }> {
+  const res = await fetch("/api/book", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Booking failed");
+  return data;
+}

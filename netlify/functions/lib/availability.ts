@@ -1,0 +1,57 @@
+import { DateTime, Duration, Interval } from "luxon";
+import type { WeeklyWindow } from "./config";
+import type { BusyEvent } from "./jmapClient";
+
+export interface Slot {
+  startUtc: string;
+  endUtc: string;
+}
+
+export function computeAvailableSlots(params: {
+  weeklyHours: WeeklyWindow[];
+  timezone: string;
+  meetingLengthMinutes: number;
+  daysAhead: number;
+  busyEvents: BusyEvent[];
+  now?: DateTime;
+}): Slot[] {
+  const { weeklyHours, timezone, meetingLengthMinutes, daysAhead, busyEvents } = params;
+  const now = params.now ?? DateTime.now().setZone(timezone);
+
+  const busyIntervals = busyEvents.map((event) => {
+    const start = DateTime.fromISO(event.start, { zone: event.timeZone ?? "UTC" });
+    const duration = Duration.fromISO(event.duration);
+    return Interval.fromDateTimes(start, start.plus(duration));
+  });
+
+  const meetingLength = Duration.fromObject({ minutes: meetingLengthMinutes });
+  const slots: Slot[] = [];
+
+  for (let dayOffset = 0; dayOffset < daysAhead; dayOffset++) {
+    const day = now.plus({ days: dayOffset }).startOf("day");
+    // Luxon weekday: 1=Monday..7=Sunday. Our WeeklyWindow.day: 0=Sunday..6=Saturday.
+    const dayOfWeek = day.weekday % 7;
+    const windowsForDay = weeklyHours.filter((w) => w.day === dayOfWeek);
+
+    for (const window of windowsForDay) {
+      const [startHour, startMinute] = window.start.split(":").map(Number);
+      const [endHour, endMinute] = window.end.split(":").map(Number);
+      let slotStart = day.set({ hour: startHour, minute: startMinute, second: 0, millisecond: 0 });
+      const windowEnd = day.set({ hour: endHour, minute: endMinute, second: 0, millisecond: 0 });
+
+      while (slotStart.plus(meetingLength) <= windowEnd) {
+        const slotEnd = slotStart.plus(meetingLength);
+        if (slotStart > now) {
+          const slotInterval = Interval.fromDateTimes(slotStart, slotEnd);
+          const overlapsBusy = busyIntervals.some((busy) => busy.overlaps(slotInterval));
+          if (!overlapsBusy) {
+            slots.push({ startUtc: slotStart.toUTC().toISO()!, endUtc: slotEnd.toUTC().toISO()! });
+          }
+        }
+        slotStart = slotEnd;
+      }
+    }
+  }
+
+  return slots;
+}

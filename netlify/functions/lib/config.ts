@@ -1,0 +1,56 @@
+export interface WeeklyWindow {
+  /** 0 = Sunday .. 6 = Saturday */
+  day: number;
+  /** "HH:MM" in `timezone`, 24h */
+  start: string;
+  /** "HH:MM" in `timezone`, 24h */
+  end: string;
+}
+
+export interface Config {
+  fastmailApiToken: string;
+  ownerEmail: string;
+  ownerName: string;
+  calendarId: string;
+  timezone: string;
+  meetingLengthMinutes: number;
+  daysAhead: number;
+  weeklyHours: WeeklyWindow[];
+  schedulingStrategy: "native" | "manual";
+}
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+export function loadConfig(): Config {
+  const weeklyHoursRaw = process.env.WEEKLY_HOURS;
+  if (!weeklyHoursRaw) {
+    throw new Error("Missing required environment variable: WEEKLY_HOURS");
+  }
+
+  let weeklyHours: WeeklyWindow[];
+  try {
+    weeklyHours = JSON.parse(weeklyHoursRaw);
+  } catch {
+    throw new Error("WEEKLY_HOURS is not valid JSON");
+  }
+
+  const schedulingStrategy = process.env.SCHEDULING_STRATEGY === "manual" ? "manual" : "native";
+
+  return {
+    fastmailApiToken: requireEnv("FASTMAIL_API_TOKEN"),
+    ownerEmail: requireEnv("OWNER_EMAIL"),
+    ownerName: process.env.OWNER_NAME ?? requireEnv("OWNER_EMAIL"),
+    calendarId: requireEnv("CALENDAR_ID"),
+    timezone: process.env.TIMEZONE ?? "UTC",
+    meetingLengthMinutes: Number(process.env.MEETING_LENGTH_MINUTES ?? "30"),
+    daysAhead: Number(process.env.DAYS_AHEAD ?? "14"),
+    weeklyHours,
+    schedulingStrategy,
+  };
+}
