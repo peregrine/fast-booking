@@ -1,41 +1,55 @@
 #!/usr/bin/env node
-// Prints your Fastmail calendars and their ids, so you can set CALENDAR_ID in .env.
+// Prints your Fastmail calendars and their CalDAV hrefs, so you can set CALENDAR_ID in .env.
 // Usage: node --env-file=.env scripts/list-calendars.mjs
 
-const token = process.env.FASTMAIL_API_TOKEN;
-if (!token) {
-  console.error("Set FASTMAIL_API_TOKEN first (in .env, then run with --env-file=.env).");
+import { XMLParser } from "fast-xml-parser";
+
+const email = process.env.OWNER_EMAIL;
+const appPassword = process.env.FASTMAIL_APP_PASSWORD;
+if (!email || !appPassword) {
+  console.error("Set OWNER_EMAIL and FASTMAIL_APP_PASSWORD first (in .env, then run with --env-file=.env).");
   process.exit(1);
 }
 
-const CALENDARS = "urn:ietf:params:jmap:calendars";
+const CALDAV_BASE = "https://caldav.fastmail.com";
+const homeUrl = `${CALDAV_BASE}/dav/calendars/user/${encodeURIComponent(email)}/`;
+const authHeader = "Basic " + Buffer.from(`${email}:${appPassword}`).toString("base64");
 
-const sessionRes = await fetch("https://api.fastmail.com/jmap/session", {
-  headers: { Authorization: `Bearer ${token}` },
+const res = await fetch(homeUrl, {
+  method: "PROPFIND",
+  headers: {
+    Authorization: authHeader,
+    Depth: "1",
+    "Content-Type": "application/xml; charset=utf-8",
+  },
+  body: `<?xml version="1.0" encoding="utf-8"?>
+<propfind xmlns="DAV:">
+  <prop>
+    <displayname/>
+    <resourcetype/>
+  </prop>
+</propfind>`,
 });
-if (!sessionRes.ok) {
-  console.error(`Session discovery failed: ${sessionRes.status} ${await sessionRes.text()}`);
-  process.exit(1);
-}
-const session = await sessionRes.json();
-const accountId = session.primaryAccounts?.[CALENDARS];
-if (!accountId) {
-  console.error("This token does not have access to the JMAP calendars capability.");
+
+if (!res.ok) {
+  console.error(`CalDAV discovery failed: ${res.status} ${await res.text()}`);
   process.exit(1);
 }
 
-const apiRes = await fetch(session.apiUrl, {
-  method: "POST",
-  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-  body: JSON.stringify({
-    using: ["urn:ietf:params:jmap:core", CALENDARS],
-    methodCalls: [["Calendar/get", { accountId, ids: null }, "c1"]],
-  }),
-});
-const data = await apiRes.json();
-const calendars = data.methodResponses[0][1].list ?? [];
+const xml = new XMLParser({ removeNSPrefix: true, ignoreAttributes: false }).parse(await res.text());
+const responses = Array.isArray(xml.multistatus?.response) ? xml.multistatus.response : [xml.multistatus?.response].filter(Boolean);
 
 console.log("Calendars on this account:\n");
-for (const cal of calendars) {
-  console.log(`  ${cal.name}${cal.isDefault ? " (default)" : ""}\n  id: ${cal.id}\n`);
+for (const r of responses) {
+  const href = r.href;
+  if (!href || new URL(href, CALDAV_BASE).pathname === new URL(homeUrl).pathname) continue;
+
+  const propstats = Array.isArray(r.propstat) ? r.propstat : [r.propstat].filter(Boolean);
+  for (const propstat of propstats) {
+    const prop = propstat?.prop;
+    const isCalendar = prop?.resourcetype && JSON.stringify(prop.resourcetype).toLowerCase().includes("calendar");
+    if (isCalendar) {
+      console.log(`  ${prop.displayname ?? "(unnamed)"}\n  CALENDAR_ID=${href}\n`);
+    }
+  }
 }

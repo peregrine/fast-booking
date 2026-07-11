@@ -1,7 +1,7 @@
 import type { Handler } from "@netlify/functions";
 import { DateTime } from "luxon";
 import { loadConfig } from "./lib/config";
-import { JmapClient } from "./lib/jmapClient";
+import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
 import { createSchedulingStrategy } from "./lib/scheduling";
 
@@ -55,7 +55,7 @@ export const handler: Handler = async (event) => {
     }
     const requestedEnd = requestedStart.plus({ minutes: config.meetingLengthMinutes });
 
-    const jmap = new JmapClient(config.fastmailApiToken);
+    const caldav = new CalDavClient(config.ownerEmail, config.fastmailAppPassword);
 
     // Re-derive availability for just this slot's day from live calendar data — this both
     // guards against double-booking races and stops a client from requesting an arbitrary
@@ -64,18 +64,15 @@ export const handler: Handler = async (event) => {
     const dayStart = zonedStart.startOf("day");
     const now = DateTime.now().setZone(config.timezone);
 
-    const busyEvents = await jmap.queryBusyEvents(
-      config.calendarId,
-      dayStart.toUTC().toISO()!,
-      dayStart.plus({ days: 1 }).toUTC().toISO()!,
-    );
+    const busyIntervals = await caldav.queryBusyEvents(config.calendarId, dayStart, dayStart.plus({ days: 1 }));
 
     const daySlots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
       timezone: config.timezone,
       meetingLengthMinutes: config.meetingLengthMinutes,
       daysAhead: 1,
-      busyEvents,
+      busyIntervals,
+      rangeStart: dayStart,
       now,
     });
 
@@ -88,7 +85,7 @@ export const handler: Handler = async (event) => {
       };
     }
 
-    const scheduling = createSchedulingStrategy(config, jmap);
+    const scheduling = createSchedulingStrategy(config, caldav);
     const title = `${config.ownerName} <> ${body.name}`;
     const description = body.comment ? `Booked via fast-booking.\n\nComment: ${body.comment}` : "Booked via fast-booking.";
 
@@ -98,7 +95,6 @@ export const handler: Handler = async (event) => {
       description,
       startUtc: requestedStart,
       endUtc: requestedEnd,
-      timezone: config.timezone,
       organizer: { name: config.ownerName, email: config.ownerEmail },
       booker: { name: body.name, email: body.email },
     });

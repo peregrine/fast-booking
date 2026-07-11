@@ -8,9 +8,11 @@ export interface WeeklyWindow {
 }
 
 export interface Config {
-  fastmailApiToken: string;
+  /** Fastmail app-specific password (Basic auth), used for both CalDAV and SMTP. */
+  fastmailAppPassword: string;
   ownerEmail: string;
   ownerName: string;
+  /** CalDAV href/path of the calendar to read/write, e.g. "/dav/calendars/user/you@fastmail.com/abc123/" */
   calendarId: string;
   timezone: string;
   meetingLengthMinutes: number;
@@ -43,7 +45,7 @@ export function loadConfig(): Config {
   const schedulingStrategy = process.env.SCHEDULING_STRATEGY === "manual" ? "manual" : "native";
 
   return {
-    fastmailApiToken: requireEnv("FASTMAIL_API_TOKEN"),
+    fastmailAppPassword: requireEnv("FASTMAIL_APP_PASSWORD"),
     ownerEmail: requireEnv("OWNER_EMAIL"),
     ownerName: process.env.OWNER_NAME ?? requireEnv("OWNER_EMAIL"),
     calendarId: requireEnv("CALENDAR_ID"),

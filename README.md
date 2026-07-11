@@ -1,7 +1,7 @@
 # fast-booking
 
 A minimal Calendly/Reclaim-style booking page that reads and writes directly to a Fastmail
-calendar via JMAP. A visitor picks an open slot, enters their name/email/optional comment, and
+calendar via CalDAV. A visitor picks an open slot, enters their name/email/optional comment, and
 submits — a calendar event is created inviting both the account owner and the visitor.
 
 Single-user tool: there's no login for the owner, and no multi-tenant support. Configuration
@@ -15,21 +15,24 @@ Single-user tool: there's no login for the owner, and no multi-tenant support. C
   - `availability.ts` — computes open slots from your configured weekly hours minus whatever's
     already busy on your Fastmail calendar.
   - `book.ts` — re-validates the slot is still free, then creates the calendar event.
-- All JMAP calls go through a small hand-rolled client (`netlify/functions/lib/jmapClient.ts`) —
-  no JMAP library dependency, since only a handful of calls are needed.
+- Calendar access goes through a small hand-rolled CalDAV client
+  (`netlify/functions/lib/caldavClient.ts`). **Note:** Fastmail's JMAP API tokens currently only
+  support Email, Email submission, Contacts, and Masked Email — Calendars is not exposed there,
+  so CalDAV is the only way to read/write calendar data today.
 
 ## Setup
 
-1. **Create a Fastmail app password** with Calendars + Mail access:
-   Fastmail Settings → Privacy & Security → Integrations → New app password.
-2. Copy `.env.example` to `.env` and fill in `FASTMAIL_API_TOKEN`, `OWNER_EMAIL`, `OWNER_NAME`,
+1. **Create a Fastmail app-specific password** with Calendars access:
+   Fastmail Settings → Privacy & Security → Integrations → App passwords → New app password.
+   (If you plan to use `SCHEDULING_STRATEGY=manual`, also grant it SMTP access — see below.)
+2. Copy `.env.example` to `.env` and fill in `FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`,
    `TIMEZONE`, and `WEEKLY_HOURS`.
-3. Find your calendar id:
+3. Find your calendar's CalDAV id:
    ```
    npm install
    npm run list-calendars
    ```
-   Copy the id of the calendar you want to use into `CALENDAR_ID` in `.env`.
+   Copy the `CALENDAR_ID` value for the calendar you want to use into `.env`.
 4. Run locally:
    ```
    npm run dev
@@ -37,29 +40,37 @@ Single-user tool: there's no login for the owner, and no multi-tenant support. C
    This starts `netlify dev`, which serves the frontend and functions together at
    `http://localhost:8888`.
 
-## ⚠️ Unverified: how invites get sent
+## Verify: how invites get sent
 
-It's not yet confirmed whether Fastmail's JMAP server automatically emails calendar invites
-(iTIP) to participants when a `CalendarEvent` is created with them — the way CalDAV scheduling
-does. This needs to be tested against your real account before relying on it:
+CalDAV has a standard scheduling extension (RFC 6638): when an event with `ORGANIZER`/`ATTENDEE`
+properties is PUT to a calendar, the server itself is supposed to email iTIP invites to the
+attendees. This is well-established behavior for CalDAV generally, but should still be confirmed
+against your actual Fastmail account before you rely on it:
 
 1. Set `SCHEDULING_STRATEGY=native` in `.env` (the default).
 2. Book a real test slot end-to-end and check whether both the owner and the test booker
    actually receive an invite email, and that it shows up correctly on the calendar.
 3. **If invites don't arrive**, switch to `SCHEDULING_STRATEGY=manual` in `.env`. This still
    creates the calendar event (so it blocks the slot as busy), but separately builds an `.ics`
-   file and emails it to both parties directly via JMAP, instead of relying on Fastmail's
-   scheduling behavior.
+   file and emails it to both parties directly over SMTP (`smtp.fastmail.com`), using the same
+   app password — make sure it has SMTP access if you use this path.
 
 The two strategies are isolated in `netlify/functions/lib/scheduling.ts` behind one
 `SchedulingStrategy` interface, so switching is just the one env var — no code changes needed.
+
+## Known limitation: recurring events
+
+The CalDAV busy-time query does not expand recurring events (`RRULE`) — a recurring event is
+only treated as busy on the single occurrence encoded in its own `DTSTART`/`DTEND`, not across
+all its recurrences. Fine for one-off busy time; if you rely heavily on recurring events to block
+your calendar, double-check availability looks right before trusting it.
 
 ## Deploying to Netlify
 
 1. Push this repo to GitHub/GitLab/Bitbucket and connect it as a new Netlify site (or use
    `netlify deploy` from the CLI).
 2. In the Netlify site's environment variables, set the same variables from `.env.example`
-   (`FASTMAIL_API_TOKEN`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
+   (`FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
    `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.

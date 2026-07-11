@@ -1,30 +1,26 @@
 import type { Handler } from "@netlify/functions";
 import { DateTime } from "luxon";
 import { loadConfig } from "./lib/config";
-import { JmapClient } from "./lib/jmapClient";
+import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
 
 export const handler: Handler = async () => {
   try {
     const config = loadConfig();
-    const jmap = new JmapClient(config.fastmailApiToken);
+    const caldav = new CalDavClient(config.ownerEmail, config.fastmailAppPassword);
 
     const now = DateTime.now().setZone(config.timezone);
     const rangeStart = now.startOf("day");
     const rangeEnd = rangeStart.plus({ days: config.daysAhead });
 
-    const busyEvents = await jmap.queryBusyEvents(
-      config.calendarId,
-      rangeStart.toUTC().toISO()!,
-      rangeEnd.toUTC().toISO()!,
-    );
+    const busyIntervals = await caldav.queryBusyEvents(config.calendarId, rangeStart, rangeEnd);
 
     const slots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
       timezone: config.timezone,
       meetingLengthMinutes: config.meetingLengthMinutes,
       daysAhead: config.daysAhead,
-      busyEvents,
+      busyIntervals,
       now,
     });
 
