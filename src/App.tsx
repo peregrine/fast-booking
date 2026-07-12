@@ -17,7 +17,9 @@ const dateHeaderFormat = new Intl.DateTimeFormat(undefined, {
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function groupByLocalDate(slots: Slot[]): Array<[string, Slot[]]> {
+type DayGroup = [string, Slot[]];
+
+function groupByLocalDate(slots: Slot[]): DayGroup[] {
   const groups = new Map<string, Slot[]>();
   for (const slot of slots) {
     const date = new Date(slot.startUtc);
@@ -26,6 +28,43 @@ function groupByLocalDate(slots: Slot[]): Array<[string, Slot[]]> {
     groups.get(key)!.push(slot);
   }
   return Array.from(groups.entries());
+}
+
+const weekLabelFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+interface Week {
+  start: Date;
+  endInclusive: Date;
+  days: DayGroup[];
+}
+
+function startOfWeek(date: Date): Date {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay()); // back up to Sunday
+  return d;
+}
+
+/** Buckets day-groups into calendar weeks spanning the first to the last available day. Weeks
+ * with no availability are included (empty) so navigation steps through them. */
+function buildWeeks(days: DayGroup[]): Week[] {
+  if (days.length === 0) return [];
+  const firstWeek = startOfWeek(new Date(days[0][1][0].startUtc));
+  const lastWeek = startOfWeek(new Date(days[days.length - 1][1][0].startUtc));
+
+  const weeks: Week[] = [];
+  for (const cursor = new Date(firstWeek); cursor <= lastWeek; cursor.setDate(cursor.getDate() + 7)) {
+    const start = new Date(cursor);
+    const end = new Date(cursor);
+    end.setDate(end.getDate() + 7);
+    const endInclusive = new Date(end.getTime() - 1);
+    const inWeek = days.filter(([, slots]) => {
+      const d = new Date(slots[0].startUtc);
+      return d >= start && d < end;
+    });
+    weeks.push({ start, endInclusive, days: inWeek });
+  }
+  return weeks;
 }
 
 function ClockIcon() {
@@ -75,6 +114,16 @@ function BookingView() {
     if (state.kind !== "picking") return [];
     return groupByLocalDate(state.slots);
   }, [state]);
+
+  const weeks = useMemo(() => buildWeeks(grouped), [grouped]);
+  const defaultWeekIndex = useMemo(() => {
+    const i = weeks.findIndex((w) => w.days.length > 0);
+    return i < 0 ? 0 : i;
+  }, [weeks]);
+  const [weekIndexOverride, setWeekIndexOverride] = useState<number | null>(null);
+  // Reset navigation to the first week with availability whenever the slot data reloads.
+  useEffect(() => setWeekIndexOverride(null), [weeks]);
+  const weekIndex = Math.min(weekIndexOverride ?? defaultWeekIndex, Math.max(0, weeks.length - 1));
 
   if (state.kind === "loading") {
     return (
@@ -217,26 +266,52 @@ function BookingView() {
           Times shown in {localTimeZone}
         </span>
       </p>
-      <hr className="header-divider" />
-      {grouped.map(([dateKey, slots]) => (
-        <section key={dateKey} className="day-group">
-          <h2>{dateHeaderFormat.format(new Date(slots[0].startUtc))}</h2>
-          <div className="slot-grid">
-            {slots.map((slot) => (
-              <button
-                key={slot.startUtc}
-                className="slot-button"
-                onClick={() => {
-                  setFormError(null);
-                  setState({ kind: "booking", slot, meetingLengthMinutes: state.meetingLengthMinutes });
-                }}
-              >
-                {timeFormat.format(new Date(slot.startUtc))}
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+      <div className="week-nav">
+        <button
+          type="button"
+          className="week-nav__arrow"
+          aria-label="Previous week"
+          disabled={weekIndex <= 0}
+          onClick={() => setWeekIndexOverride(weekIndex - 1)}
+        >
+          ←
+        </button>
+        <span className="week-nav__label">
+          {weekLabelFormat.format(weeks[weekIndex].start)} – {weekLabelFormat.format(weeks[weekIndex].endInclusive)}
+        </span>
+        <button
+          type="button"
+          className="week-nav__arrow"
+          aria-label="Next week"
+          disabled={weekIndex >= weeks.length - 1}
+          onClick={() => setWeekIndexOverride(weekIndex + 1)}
+        >
+          →
+        </button>
+      </div>
+      {weeks[weekIndex].days.length === 0 ? (
+        <p className="week-empty">No times this week.</p>
+      ) : (
+        weeks[weekIndex].days.map(([dateKey, slots]) => (
+          <section key={dateKey} className="day-group">
+            <h2>{dateHeaderFormat.format(new Date(slots[0].startUtc))}</h2>
+            <div className="slot-grid">
+              {slots.map((slot) => (
+                <button
+                  key={slot.startUtc}
+                  className="slot-button"
+                  onClick={() => {
+                    setFormError(null);
+                    setState({ kind: "booking", slot, meetingLengthMinutes: state.meetingLengthMinutes });
+                  }}
+                >
+                  {timeFormat.format(new Date(slot.startUtc))}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
     </Card>
   );
 }

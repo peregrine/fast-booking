@@ -137,7 +137,7 @@ calendar — each booking creates a real event and sends the owner email.
   cancelled.
 - Tampered token → 403, nothing deleted.
 
-### 6. [ ] Week-by-week navigation on the booking page
+### 6. [x] Week-by-week navigation on the booking page
 
 **Problem.** With `DAYS_AHEAD=14` and open hours, the page is a very long scroll.
 
