@@ -62,7 +62,10 @@ The two strategies are isolated in `netlify/functions/lib/scheduling.ts` behind 
 Separately from the attendee invite, the owner always gets a plain notification email (not a
 calendar invite) whenever a booking is made — see `netlify/functions/lib/notify.ts`. This is
 sent over SMTP regardless of `SCHEDULING_STRATEGY`, since CalDAV's auto-scheduling only emails
-attendees, not the organizer who created the event.
+attendees, not the organizer who created the event. It's best-effort: the send is retried a few
+times with backoff, and if it ultimately fails the booking still succeeds and a `NOTIFY_FAILURE`
+line is logged (the calendar invite is the fallback signal). Watch your function logs for that
+prefix if you want to alert on it.
 
 ## Buffer around existing events
 
@@ -134,3 +137,11 @@ window, honoring cancelled/moved instances. No client-side RRULE handling needed
 `book.ts` re-queries Fastmail for busy events on the requested day and re-derives availability
 right before creating the event, so two people can't both book the same slot in the gap between
 loading the page and submitting.
+
+## Availability caching
+
+`/api/availability` sends `Cache-Control: public, max-age=30, stale-while-revalidate=60`, so
+Netlify's CDN and browsers serve repeat loads without a fresh CalDAV round-trip. The trade-off:
+a slot booked by someone else can keep showing for up to ~30s. That's harmless — `book.ts`
+always re-checks live, so a stale-but-taken slot fails with a clean 409 and the page refreshes,
+never a double-booking.

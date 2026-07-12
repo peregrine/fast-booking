@@ -1,5 +1,5 @@
 import type { DateTime } from "luxon";
-import { createSmtpTransport } from "./smtp";
+import { createSmtpTransport, sendMailWithRetry } from "./smtp";
 import type { Config } from "./config";
 
 export async function notifyOwnerOfBooking(
@@ -9,7 +9,7 @@ export async function notifyOwnerOfBooking(
   const transport = createSmtpTransport(config);
   const whenFormatted = params.startLocal.toFormat("cccc, LLLL d 'at' h:mm a ZZZZ");
 
-  await transport.sendMail({
+  await sendMailWithRetry(transport, {
     from: `"fast-booking" <${config.ownerEmail}>`,
     to: config.ownerEmail,
     subject: `New booking: ${params.bookerName} — ${whenFormatted}`,
@@ -29,7 +29,7 @@ export async function notifyOwnerOfCancellation(
   const whenFormatted = params.startLocal ? params.startLocal.toFormat("cccc, LLLL d 'at' h:mm a ZZZZ") : "an unknown time";
   const who = params.bookerName ? `${params.bookerName}${params.bookerEmail ? ` (${params.bookerEmail})` : ""}` : "A booker";
 
-  await transport.sendMail({
+  await sendMailWithRetry(transport, {
     from: `"fast-booking" <${config.ownerEmail}>`,
     to: config.ownerEmail,
     subject: `Booking cancelled: ${params.title || whenFormatted}`,

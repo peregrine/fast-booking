@@ -177,7 +177,7 @@ deferred from v1.
 
 ## Operational polish
 
-### 8. [ ] Cache availability lookups
+### 8. [x] Cache availability lookups
 
 **Problem.** Every page load runs a full CalDAV REPORT round-trip (~hundreds of ms) against
 Fastmail.
@@ -196,7 +196,7 @@ Fastmail.
   bookings still re-validate live; a just-booked slot may appear for up to the TTL but cannot
   be double-booked.
 
-### 9. [ ] Surface owner-notification failures
+### 9. [x] Surface owner-notification failures
 
 **Problem.** If the SMTP notification in `book.ts` fails, the error goes only to function logs
 (`notifyOwnerOfBooking` catch block) — the owner never learns a booking arrived silently.

@@ -56,7 +56,14 @@ export const handler: Handler = async (event) => {
 
     return {
       statusCode: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        // Cache the (non-personalized) slot list briefly at the CDN and in browsers, so repeated
+        // page loads skip the CalDAV round-trip. Booking re-validates live, so a slot taken
+        // during the stale window still fails cleanly with a 409 rather than double-booking.
+        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+        "Netlify-CDN-Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+      },
       body: JSON.stringify({
         timezone: config.timezone,
         meetingLengthMinutes: config.meetingLengthMinutes,
