@@ -1,6 +1,6 @@
 import type { Handler } from "@netlify/functions";
 import { DateTime } from "luxon";
-import { loadConfig } from "./lib/config";
+import { loadConfig, resolveEventType } from "./lib/config";
 import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
 import { checkRateLimit, clientIp } from "./lib/rateLimit";
@@ -29,6 +29,15 @@ export const handler: Handler = async (event) => {
       };
     }
 
+    const eventType = resolveEventType(config, event.queryStringParameters?.type ?? undefined);
+    if (!eventType) {
+      return {
+        statusCode: 400,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error: "Unknown meeting type" }),
+      };
+    }
+
     const caldav = new CalDavClient(config.ownerEmail, config.fastmailAppPassword);
 
     const now = DateTime.now().setZone(config.timezone);
@@ -46,7 +55,7 @@ export const handler: Handler = async (event) => {
     const slots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
       timezone: config.timezone,
-      meetingLengthMinutes: config.meetingLengthMinutes,
+      meetingLengthMinutes: eventType.minutes,
       daysAhead: config.daysAhead,
       busyIntervals,
       bufferMinutes: config.bufferMinutes,
@@ -66,7 +75,8 @@ export const handler: Handler = async (event) => {
       },
       body: JSON.stringify({
         timezone: config.timezone,
-        meetingLengthMinutes: config.meetingLengthMinutes,
+        eventTypes: config.eventTypes,
+        selectedType: eventType,
         slots,
       }),
     };

@@ -79,6 +79,21 @@ event before offering a slot — e.g. a 2:00–3:00pm meeting with a 15-minute b
 hours from now, so nobody books you with no lead time. Fractional values are allowed; set to `0`
 to permit last-minute bookings. Enforced both when listing slots and when booking one.
 
+## Meeting types
+
+By default there's one meeting length (`MEETING_LENGTH_MINUTES`). To offer several — like
+Calendly event types — set `EVENT_TYPES` to a JSON array of `{ slug, name, minutes }`:
+
+```
+EVENT_TYPES=[{"slug":"intro","name":"Intro chat","minutes":15},{"slug":"deep-dive","name":"Deep dive","minutes":45}]
+```
+
+The booking page then shows a type picker first; each type has its own slot grid (sized to its
+duration) and lands on the calendar with the type in the event title. Link straight to one with
+`?type=<slug>`. The chosen slug is re-validated server-side on booking — a start that isn't on
+that type's grid is rejected — so a client can't smuggle in a different duration. Leave
+`EVENT_TYPES` unset for the single-meeting behavior.
+
 ## Cancellation links
 
 Set `CANCEL_SECRET` (any long random string, e.g. `openssl rand -hex 32`) to let bookers cancel
@@ -128,7 +143,8 @@ window, honoring cancelled/moved instances. No client-side RRULE handling needed
    (`FASTMAIL_APP_PASSWORD`, `OWNER_EMAIL`, `OWNER_NAME`, `CALENDAR_ID`, `TIMEZONE`,
    `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `MIN_NOTICE_HOURS`,
    `MAX_BOOKINGS_PER_DAY`, `RATE_LIMIT_BOOK_PER_HOUR`, `RATE_LIMIT_AVAILABILITY_PER_HOUR`,
-   `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`, and optionally `CANCEL_SECRET` / `PUBLIC_URL`).
+   `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`, and optionally `EVENT_TYPES`, `CANCEL_SECRET`,
+   `PUBLIC_URL`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.
 

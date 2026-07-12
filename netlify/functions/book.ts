@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Handler } from "@netlify/functions";
 import { DateTime } from "luxon";
-import { loadConfig } from "./lib/config";
+import { loadConfig, resolveEventType } from "./lib/config";
 import { CalDavClient } from "./lib/caldavClient";
 import { computeAvailableSlots } from "./lib/availability";
 import { createSchedulingStrategy } from "./lib/scheduling";
@@ -19,6 +19,8 @@ interface BookingBody {
   email: string;
   comment: string;
   startUtc: string;
+  /** Meeting type slug; empty means the default (first) type. */
+  type: string;
   /** Honeypot: any non-empty value means a bot filled the hidden form field. */
   honeypot: string;
 }
@@ -36,20 +38,21 @@ function parseBody(raw: string | null): BookingBody {
   // a 400 that would reveal the field is a trap. So skip validation when it's set.
   const honeypot = typeof parsed.company === "string" ? parsed.company.trim() : "";
   if (honeypot) {
-    return { name: "", email: "", comment: "", startUtc: "", honeypot };
+    return { name: "", email: "", comment: "", startUtc: "", type: "", honeypot };
   }
 
   const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
   const email = typeof parsed.email === "string" ? parsed.email.trim() : "";
   const comment = typeof parsed.comment === "string" ? parsed.comment.trim() : "";
   const startUtc = typeof parsed.startUtc === "string" ? parsed.startUtc : "";
+  const type = typeof parsed.type === "string" ? parsed.type.trim() : "";
 
   if (!name || name.length > MAX_NAME_LENGTH) throw new BadRequest("Invalid name");
   if (!EMAIL_RE.test(email)) throw new BadRequest("Invalid email address");
   if (comment.length > MAX_COMMENT_LENGTH) throw new BadRequest("Comment is too long");
   if (!startUtc || !DateTime.fromISO(startUtc).isValid) throw new BadRequest("Invalid slot");
 
-  return { name, email, comment, startUtc, honeypot: "" };
+  return { name, email, comment, startUtc, type, honeypot: "" };
 }
 
 class BadRequest extends Error {}
@@ -98,11 +101,14 @@ export const handler: Handler = async (event) => {
       };
     }
 
+    const eventType = resolveEventType(config, body.type || undefined);
+    if (!eventType) throw new BadRequest("Unknown meeting type");
+
     const requestedStart = DateTime.fromISO(body.startUtc, { zone: "utc" });
     if (requestedStart <= DateTime.utc()) {
       throw new BadRequest("Slot is in the past");
     }
-    const requestedEnd = requestedStart.plus({ minutes: config.meetingLengthMinutes });
+    const requestedEnd = requestedStart.plus({ minutes: eventType.minutes });
 
     const caldav = new CalDavClient(config.ownerEmail, config.fastmailAppPassword);
 
@@ -142,7 +148,7 @@ export const handler: Handler = async (event) => {
     const daySlots = computeAvailableSlots({
       weeklyHours: config.weeklyHours,
       timezone: config.timezone,
-      meetingLengthMinutes: config.meetingLengthMinutes,
+      meetingLengthMinutes: eventType.minutes,
       daysAhead: 1,
       busyIntervals,
       bufferMinutes: config.bufferMinutes,
@@ -169,7 +175,10 @@ export const handler: Handler = async (event) => {
       ? `${baseUrl(config, event.headers)}/cancel?uid=${uid}&token=${signCancelToken(config.cancelSecret, uid)}`
       : null;
 
-    const title = `${config.ownerName} <> ${body.name}`;
+    // Name the meeting type on the event only when more than one is offered (a lone default
+    // type would be redundant with the duration).
+    const typeSuffix = config.eventTypes.length > 1 ? ` — ${eventType.name}` : "";
+    const title = `${config.ownerName} <> ${body.name}${typeSuffix}`;
     const description = [
       body.comment ? `Booked via fast-booking.\n\nComment: ${body.comment}` : "Booked via fast-booking.",
       cancelUrl ? `\n\nNeed to cancel? ${cancelUrl}` : "",
@@ -195,6 +204,7 @@ export const handler: Handler = async (event) => {
         bookerEmail: body.email,
         comment: body.comment,
         startLocal: requestedStart.setZone(config.timezone),
+        eventTypeName: config.eventTypes.length > 1 ? eventType.name : undefined,
         cancelUrl,
       });
     } catch (err) {

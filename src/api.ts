@@ -3,14 +3,22 @@ export interface Slot {
   endUtc: string;
 }
 
+export interface EventType {
+  slug: string;
+  name: string;
+  minutes: number;
+}
+
 export interface AvailabilityResponse {
   timezone: string;
-  meetingLengthMinutes: number;
+  eventTypes: EventType[];
+  selectedType: EventType;
   slots: Slot[];
 }
 
-export async function fetchAvailability(): Promise<AvailabilityResponse> {
-  const res = await fetch("/api/availability");
+export async function fetchAvailability(type?: string): Promise<AvailabilityResponse> {
+  const qs = type ? `?type=${encodeURIComponent(type)}` : "";
+  const res = await fetch(`/api/availability${qs}`);
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Failed to load availability");
   return data;
@@ -21,6 +29,8 @@ export interface BookingInput {
   email: string;
   comment: string;
   startUtc: string;
+  /** Selected meeting type slug. */
+  type: string;
   /** Honeypot; real users leave this empty. Sent so the server can spot bots that fill it. */
   company: string;
 }

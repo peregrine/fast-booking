@@ -134,6 +134,42 @@ h1 {
   padding: 1.75rem 0 0.75rem;
 }
 
+.type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1.3rem;
+}
+
+.type-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  padding: 0.9rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.type-button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.type-button__name {
+  font-weight: 600;
+}
+
+.type-button__mins {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .day-group {
   margin-top: 1.4rem;
 }

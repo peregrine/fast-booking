@@ -153,7 +153,7 @@ calendar — each booking creates a real event and sends the owner email.
 - Page loads showing one week; navigation flips between weeks without refetching; empty weeks
   show a "no times this week" state with navigation still available.
 
-### 7. [ ] Multiple event types / durations
+### 7. [x] Multiple event types / durations
 
 **Problem.** Single fixed `MEETING_LENGTH_MINUTES` — the Calendly "event types" feature was
 deferred from v1.

@@ -4,7 +4,14 @@ import type { Config } from "./config";
 
 export async function notifyOwnerOfBooking(
   config: Config,
-  params: { bookerName: string; bookerEmail: string; comment: string; startLocal: DateTime; cancelUrl?: string | null },
+  params: {
+    bookerName: string;
+    bookerEmail: string;
+    comment: string;
+    startLocal: DateTime;
+    eventTypeName?: string;
+    cancelUrl?: string | null;
+  },
 ): Promise<void> {
   const transport = createSmtpTransport(config);
   const whenFormatted = params.startLocal.toFormat("cccc, LLLL d 'at' h:mm a ZZZZ");
@@ -15,6 +22,7 @@ export async function notifyOwnerOfBooking(
     subject: `New booking: ${params.bookerName} — ${whenFormatted}`,
     text: [
       `${params.bookerName} (${params.bookerEmail}) booked ${whenFormatted}.`,
+      params.eventTypeName ? `\nType: ${params.eventTypeName}` : "",
       params.comment ? `\nComment: ${params.comment}` : "",
       params.cancelUrl ? `\n\nCancel this booking: ${params.cancelUrl}` : "",
     ].join(""),

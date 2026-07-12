@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchAvailability, submitBooking, submitCancellation, type Slot } from "./api";
+import { fetchAvailability, submitBooking, submitCancellation, type EventType, type Slot } from "./api";
 
 type ViewState =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "picking"; slots: Slot[]; meetingLengthMinutes: number }
-  | { kind: "booking"; slot: Slot; meetingLengthMinutes: number }
-  | { kind: "submitting"; slot: Slot; meetingLengthMinutes: number }
+  | { kind: "pickType"; eventTypes: EventType[] }
+  | { kind: "pickSlot"; type: EventType; slots: Slot[] }
+  | { kind: "booking"; type: EventType; slot: Slot }
+  | { kind: "submitting"; type: EventType; slot: Slot }
   | { kind: "done" };
 
 const dateHeaderFormat = new Intl.DateTimeFormat(undefined, {
@@ -92,26 +93,45 @@ export default function App() {
   return <BookingView />;
 }
 
+const urlEventType = new URLSearchParams(window.location.search).get("type") ?? undefined;
+
 function BookingView() {
   const [state, setState] = useState<ViewState>({ kind: "loading" });
   const [formError, setFormError] = useState<string | null>(null);
+  const [eventTypes, setEventTypes] = useState<EventType[]>([]);
 
   useEffect(() => {
-    loadAvailability();
+    loadInitial();
   }, []);
 
-  async function loadAvailability() {
+  async function loadInitial() {
     setState({ kind: "loading" });
     try {
-      const data = await fetchAvailability();
-      setState({ kind: "picking", slots: data.slots, meetingLengthMinutes: data.meetingLengthMinutes });
+      const data = await fetchAvailability(urlEventType);
+      setEventTypes(data.eventTypes);
+      if (data.eventTypes.length > 1 && !urlEventType) {
+        setState({ kind: "pickType", eventTypes: data.eventTypes });
+      } else {
+        setState({ kind: "pickSlot", type: data.selectedType, slots: data.slots });
+      }
+    } catch (err) {
+      setState({ kind: "error", message: err instanceof Error ? err.message : "Failed to load availability" });
+    }
+  }
+
+  async function loadSlots(slug: string) {
+    setState({ kind: "loading" });
+    try {
+      const data = await fetchAvailability(slug);
+      setEventTypes(data.eventTypes);
+      setState({ kind: "pickSlot", type: data.selectedType, slots: data.slots });
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : "Failed to load availability" });
     }
   }
 
   const grouped = useMemo(() => {
-    if (state.kind !== "picking") return [];
+    if (state.kind !== "pickSlot") return [];
     return groupByLocalDate(state.slots);
   }, [state]);
 
@@ -142,7 +162,7 @@ function BookingView() {
         <div className="status">
           <h1>Something went wrong</h1>
           <p>{state.message}</p>
-          <button className="primary" onClick={loadAvailability}>
+          <button className="primary" onClick={loadInitial}>
             Try again
           </button>
         </div>
@@ -166,8 +186,25 @@ function BookingView() {
     );
   }
 
+  if (state.kind === "pickType") {
+    return (
+      <Card narrow>
+        <h1>Book a time with Seth</h1>
+        <p className="subtitle">Choose a meeting type</p>
+        <div className="type-list">
+          {state.eventTypes.map((t) => (
+            <button key={t.slug} type="button" className="type-button" onClick={() => loadSlots(t.slug)}>
+              <span className="type-button__name">{t.name}</span>
+              <span className="type-button__mins">{t.minutes} min</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+    );
+  }
+
   if (state.kind === "booking" || state.kind === "submitting") {
-    const { slot, meetingLengthMinutes } = state;
+    const { type, slot } = state;
     const start = new Date(slot.startUtc);
 
     async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -184,21 +221,19 @@ function BookingView() {
         return;
       }
 
-      setState({ kind: "submitting", slot, meetingLengthMinutes });
+      setState({ kind: "submitting", type, slot });
       try {
-        await submitBooking({ name, email, comment, startUtc: slot.startUtc, company });
+        await submitBooking({ name, email, comment, startUtc: slot.startUtc, type: type.slug, company });
         setState({ kind: "done" });
       } catch (err) {
         setFormError(err instanceof Error ? err.message : "Booking failed");
-        setState({ kind: "booking", slot, meetingLengthMinutes });
-        // Slot may have just been taken by someone else — refresh the list in the background.
-        loadAvailability().catch(() => {});
+        setState({ kind: "booking", type, slot });
       }
     }
 
     return (
       <Card narrow>
-        <button type="button" className="back-link" onClick={loadAvailability}>
+        <button type="button" className="back-link" onClick={() => loadSlots(type.slug)}>
           ← All times
         </button>
         <h1>Confirm your booking</h1>
@@ -207,7 +242,7 @@ function BookingView() {
             {dateHeaderFormat.format(start)} at {timeFormat.format(start)}
           </strong>
           <span>
-            {meetingLengthMinutes} minutes · {localTimeZone}
+            {type.name} · {type.minutes} minutes · {localTimeZone}
           </span>
         </div>
         <form onSubmit={handleSubmit}>
@@ -241,13 +276,20 @@ function BookingView() {
     );
   }
 
-  // state.kind === "picking"
+  // state.kind === "pickSlot"
+  const canChangeType = eventTypes.length > 1;
+
   if (grouped.length === 0) {
     return (
       <Card narrow>
+        {canChangeType && (
+          <button type="button" className="back-link" onClick={() => setState({ kind: "pickType", eventTypes })}>
+            ← Meeting types
+          </button>
+        )}
         <div className="status">
           <h1>No times available</h1>
-          <p>Nothing open in the next couple weeks. Please check back later.</p>
+          <p>Nothing open for this meeting in the next couple weeks. Please check back later.</p>
         </div>
       </Card>
     );
@@ -255,11 +297,16 @@ function BookingView() {
 
   return (
     <Card>
+      {canChangeType && (
+        <button type="button" className="back-link" onClick={() => setState({ kind: "pickType", eventTypes })}>
+          ← Meeting types
+        </button>
+      )}
       <h1>Book a time with Seth</h1>
       <p className="meta-row">
         <span>
           <ClockIcon />
-          {state.meetingLengthMinutes}-minute meeting
+          {state.type.name} · {state.type.minutes} min
         </span>
         <span>
           <GlobeIcon />
@@ -302,7 +349,7 @@ function BookingView() {
                   className="slot-button"
                   onClick={() => {
                     setFormError(null);
-                    setState({ kind: "booking", slot, meetingLengthMinutes: state.meetingLengthMinutes });
+                    setState({ kind: "booking", type: state.type, slot });
                   }}
                 >
                   {timeFormat.format(new Date(slot.startUtc))}
