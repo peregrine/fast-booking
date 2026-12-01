@@ -85,7 +85,7 @@ export const handler: Handler = async (event) => {
     return {
       statusCode: 500,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: err instanceof Error ? err.message : "Unknown error" }),
+      body: JSON.stringify({ error: "Something went wrong. Please try again." }),
     };
   }
 };
