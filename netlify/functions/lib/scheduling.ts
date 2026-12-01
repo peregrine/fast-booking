@@ -19,6 +19,8 @@ export interface BookingRequest {
   endUtc: DateTime;
   organizer: Person;
   booker: Person;
+  /** Static video-call link stamped on the event, if configured. */
+  meetingUrl?: string;
 }
 
 /**
@@ -47,6 +49,7 @@ async function createCalendarEvent(caldav: CalDavClient, req: BookingRequest): P
     endUtc: req.endUtc,
     title: req.title,
     description: req.description,
+    meetingUrl: req.meetingUrl,
   });
   await caldav.createEvent(req.calendarId, req.uid, ics);
 }
@@ -79,6 +82,7 @@ class ManualIcsScheduling implements SchedulingStrategy {
       endUtc: req.endUtc,
       title: req.title,
       description: req.description,
+      meetingUrl: req.meetingUrl,
       method: "REQUEST",
     });
 

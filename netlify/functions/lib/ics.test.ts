@@ -27,6 +27,15 @@ describe("buildIcs", () => {
     expect(buildIcs(base)).toContain(`${APP_BOOKING_PROPERTY}:1`);
   });
 
+  it("adds LOCATION and X-GOOGLE-CONFERENCE only when a meeting URL is given", () => {
+    expect(buildIcs(base)).not.toContain("LOCATION:");
+    expect(buildIcs(base)).not.toContain("X-GOOGLE-CONFERENCE:");
+
+    const ics = buildIcs({ ...base, meetingUrl: "https://meet.google.com/abc-defg-hij" });
+    expect(ics).toContain("LOCATION:https://meet.google.com/abc-defg-hij");
+    expect(ics).toContain("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij");
+  });
+
   it("omits METHOD unless requested", () => {
     expect(buildIcs(base)).not.toContain("METHOD:");
     expect(buildIcs({ ...base, method: "REQUEST" })).toContain("METHOD:REQUEST");

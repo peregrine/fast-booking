@@ -181,6 +181,7 @@ export const handler: Handler = async (event) => {
     const title = `${config.ownerName} <> ${body.name}${typeSuffix}`;
     const description = [
       body.comment ? `Booked via fast-booking.\n\nComment: ${body.comment}` : "Booked via fast-booking.",
+      config.meetingUrl ? `\n\nJoin: ${config.meetingUrl}` : "",
       cancelUrl ? `\n\nNeed to cancel? ${cancelUrl}` : "",
     ].join("");
 
@@ -193,6 +194,7 @@ export const handler: Handler = async (event) => {
       endUtc: requestedEnd,
       organizer: { name: config.ownerName, email: config.ownerEmail },
       booker: { name: body.name, email: body.email },
+      meetingUrl: config.meetingUrl,
     });
 
     // Best-effort: the booking already succeeded, so a notification failure shouldn't fail the
@@ -206,6 +208,7 @@ export const handler: Handler = async (event) => {
         startLocal: requestedStart.setZone(config.timezone),
         eventTypeName: config.eventTypes.length > 1 ? eventType.name : undefined,
         cancelUrl,
+        meetingUrl: config.meetingUrl,
       });
     } catch (err) {
       console.error("Failed to send owner notification email", err);
