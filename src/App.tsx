@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchAvailability, submitBooking, submitCancellation, type EventType, type Slot } from "./api";
 
+// Injected at build time from the OWNER_NAME env var (see vite.config.ts).
+const ownerName = __OWNER_NAME__;
+
 type ViewState =
   | { kind: "loading" }
   | { kind: "error"; message: string }
@@ -189,7 +192,7 @@ function BookingView() {
   if (state.kind === "pickType") {
     return (
       <Card narrow>
-        <h1>Book a time with Seth</h1>
+        <h1>Book a time with {ownerName}</h1>
         <p className="subtitle">Choose a meeting type</p>
         <div className="type-list">
           {state.eventTypes.map((t) => (
@@ -302,7 +305,7 @@ function BookingView() {
           ← Meeting types
         </button>
       )}
-      <h1>Book a time with Seth</h1>
+      <h1>Book a time with {ownerName}</h1>
       <p className="meta-row">
         <span>
           <ClockIcon />
