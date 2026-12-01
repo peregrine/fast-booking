@@ -11,6 +11,7 @@ export async function notifyOwnerOfBooking(
     startLocal: DateTime;
     eventTypeName?: string;
     cancelUrl?: string | null;
+    meetingUrl?: string;
   },
 ): Promise<void> {
   const transport = createSmtpTransport(config);
@@ -23,6 +24,7 @@ export async function notifyOwnerOfBooking(
     text: [
       `${params.bookerName} (${params.bookerEmail}) booked ${whenFormatted}.`,
       params.eventTypeName ? `\nType: ${params.eventTypeName}` : "",
+      params.meetingUrl ? `\nJoin: ${params.meetingUrl}` : "",
       params.comment ? `\nComment: ${params.comment}` : "",
       params.cancelUrl ? `\n\nCancel this booking: ${params.cancelUrl}` : "",
     ].join(""),

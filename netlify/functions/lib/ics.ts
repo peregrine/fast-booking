@@ -22,6 +22,8 @@ export function buildIcs(params: {
   endUtc: DateTime;
   title: string;
   description: string;
+  /** Static video-call URL, if any: added as LOCATION and, for Google clients, X-GOOGLE-CONFERENCE. */
+  meetingUrl?: string;
   /** Include only for the manual-email-fallback attachment; omit for the stored CalDAV object. */
   method?: "REQUEST";
 }): string {
@@ -37,6 +39,11 @@ export function buildIcs(params: {
     `DTEND:${formatUtc(params.endUtc)}`,
     `SUMMARY:${escapeText(params.title)}`,
     `DESCRIPTION:${escapeText(params.description)}`,
+    // LOCATION is the universal clickable link (Apple/Fastmail/Outlook); X-GOOGLE-CONFERENCE
+    // makes Google Calendar and Gmail render a "Join" button when the URL is a Meet link.
+    ...(params.meetingUrl
+      ? [`LOCATION:${escapeText(params.meetingUrl)}`, `X-GOOGLE-CONFERENCE:${escapeText(params.meetingUrl)}`]
+      : []),
     `ORGANIZER;CN=${escapeText(params.organizer.name)}:mailto:${params.organizer.email}`,
     `ATTENDEE;CN=${escapeText(params.attendee.name)};RSVP=TRUE:mailto:${params.attendee.email}`,
     "STATUS:CONFIRMED",

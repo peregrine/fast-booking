@@ -45,6 +45,9 @@ export interface Config {
   /** Public base URL (e.g. https://book.example.com) for building cancellation links.
    * Falls back to the request's own host when unset. */
   publicUrl?: string;
+  /** Static video-call link (Google Meet, Zoom, Jitsi, …) stamped on every booking as the
+   * event location. Shared across all bookings; unset means no link is added. */
+  meetingUrl?: string;
 }
 
 function requireEnv(name: string): string {
@@ -128,5 +131,6 @@ export function loadConfig(): Config {
     schedulingStrategy,
     cancelSecret: process.env.CANCEL_SECRET || undefined,
     publicUrl: process.env.PUBLIC_URL || undefined,
+    meetingUrl: process.env.MEETING_URL || undefined,
   };
 }

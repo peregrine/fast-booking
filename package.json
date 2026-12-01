@@ -2,6 +2,17 @@
   "name": "fast-booking",
   "private": true,
   "version": "0.1.0",
+  "description": "A lightweight, self-hostable meeting-booking page backed by Fastmail (CalDAV + SMTP), deployable on Netlify.",
+  "license": "MIT",
+  "author": "Seth Engelhard",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peregrine/fast-booking.git"
+  },
+  "homepage": "https://github.com/peregrine/fast-booking#readme",
+  "bugs": {
+    "url": "https://github.com/peregrine/fast-booking/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "netlify dev",

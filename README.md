@@ -7,6 +7,14 @@ submits — a calendar event is created inviting both the account owner and the 
 Single-user tool: there's no login for the owner, and no multi-tenant support. Configuration
 (availability hours, meeting length, timezone) lives in environment variables.
 
+## Status & support
+
+This is an open-source, self-hostable project maintained in spare time and provided **as-is**
+(see [LICENSE](LICENSE)). It is **Fastmail/CalDAV-specific by design** — there's no Google
+Calendar or Microsoft 365 backend, and adding one is out of scope. Issues and pull requests are
+welcome, but there's no guaranteed response time or support SLA. To report a security issue, see
+[SECURITY.md](SECURITY.md).
+
 ## How it works
 
 - **Frontend** (`src/`): static React app — fetches open slots and renders a date/time picker
@@ -105,6 +113,19 @@ can't be forged or guessed, and nothing extra is stored server-side. Leave `CANC
 to disable the feature. `PUBLIC_URL` can pin the link's base URL; by default it uses the request's
 own host.
 
+## Video call link
+
+Set `MEETING_URL` to a persistent video-room link — a Google Meet [named room](https://support.google.com/meet/answer/10488829),
+a Zoom Personal Meeting Room, a Jitsi/Whereby room, etc. — and it's stamped on every booking as
+the event `LOCATION` (plus `X-GOOGLE-CONFERENCE`, which makes Google Calendar and Gmail show a
+"Join" button), and included in the invite description and owner email. Leave it unset to add no
+link.
+
+This is **one reusable room shared by all bookings**, not a fresh Meet room per meeting. Google
+only provisions a unique Meet link for events created through the Google Calendar API; this app
+writes to Fastmail over CalDAV, so it can carry a link but can't mint one. A named Meet room or a
+personal Zoom room is the closest fit.
+
 ## Abuse protection
 
 The booking and availability endpoints are public and unauthenticated, so a few guards limit how
@@ -144,7 +165,7 @@ window, honoring cancelled/moved instances. No client-side RRULE handling needed
    `MEETING_LENGTH_MINUTES`, `DAYS_AHEAD`, `BUFFER_MINUTES`, `MIN_NOTICE_HOURS`,
    `MAX_BOOKINGS_PER_DAY`, `RATE_LIMIT_BOOK_PER_HOUR`, `RATE_LIMIT_AVAILABILITY_PER_HOUR`,
    `WEEKLY_HOURS`, `SCHEDULING_STRATEGY`, and optionally `EVENT_TYPES`, `CANCEL_SECRET`,
-   `PUBLIC_URL`).
+   `PUBLIC_URL`, `MEETING_URL`).
 3. Build command `npm run build`, publish directory `dist`, functions directory
    `netlify/functions` — all already set in `netlify.toml`.
 
@@ -161,3 +182,18 @@ Netlify's CDN and browsers serve repeat loads without a fresh CalDAV round-trip.
 a slot booked by someone else can keep showing for up to ~30s. That's harmless — `book.ts`
 always re-checks live, so a stale-but-taken slot fails with a clean 409 and the page refreshes,
 never a double-booking.
+
+## Contributing
+
+Contributions are welcome. To get set up:
+
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill in your values.
+3. `npm run dev` to run locally, `npm test` to run the suite, `npm run typecheck` for types.
+
+CI runs typecheck, tests, and the build on every pull request. Please keep those green and add
+tests for new behavior where it makes sense.
+
+## License
+
+[MIT](LICENSE) © Seth Engelhard
